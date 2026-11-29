@@ -8,6 +8,7 @@ import { C } from "../ui";
 import PlanTab from "./PlanTab";
 import TodayTab from "./TodayTab";
 import WrapUpTab from "./WrapUpTab";
+import NotesPanel from "./NotesPanel";
 import { KitchenCtx, type Live } from "./live";
 import { addDays, dayLabel } from "./shared";
 
@@ -104,6 +105,8 @@ export default function KitchenSimple({ cookDate, dates, rows, items: items0, st
         {tabBtn("today", 2, "Today")}
         {tabBtn("wrap", 3, "Wrap-up")}
       </div>
+
+      <NotesPanel cookDate={cookDate} rows={rows} items={live.items} />
 
       {tab === "plan"
         ? <PlanTab cookDate={cookDate} dates={dates} rows={rows} items={live.items} steps={live.steps} onSaved={() => pick("today")} />
