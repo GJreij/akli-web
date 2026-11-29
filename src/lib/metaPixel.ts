@@ -24,13 +24,24 @@ declare global {
 }
 
 // Routes where the pixel never loads or fires: staff-only screens, and auth
-// pages whose URL carries a one-time code / token (the pixel reports the full
-// page URL to Meta with every event).
-const EXCLUDED_PREFIXES = ["/admin", "/driver", "/reset-password", "/auth"];
+// pages (sign-in, and the ones whose URL carries a one-time code / token —
+// the pixel reports the full page URL to Meta with every event).
+const STAFF_PREFIXES = ["/admin", "/driver"];
+const EXCLUDED_PREFIXES = [...STAFF_PREFIXES, "/sign-in", "/reset-password", "/auth"];
+
+const matchesPrefix = (pathname: string, prefixes: string[]) =>
+  prefixes.some(p => pathname === p || pathname.startsWith(`${p}/`));
 
 export function isPixelExcludedPath(pathname: string | null): boolean {
-  if (!pathname) return false;
-  return EXCLUDED_PREFIXES.some(p => pathname === p || pathname.startsWith(`${p}/`));
+  return !!pathname && matchesPrefix(pathname, EXCLUDED_PREFIXES);
+}
+
+// Staff routes must not keep a loaded pixel around (its history listener
+// would report every admin URL), so <MetaPixel /> reloads the page if a
+// client-side move lands on one. Sign-in is excluded from loading only — a
+// client tapping "Sign in" shouldn't get a reload for it.
+export function isPixelStaffPath(pathname: string | null): boolean {
+  return !!pathname && matchesPrefix(pathname, STAFF_PREFIXES);
 }
 
 export function newEventId(prefix: string): string {
@@ -60,12 +71,6 @@ export function track(event: string, params: PixelParams = {}, eventId?: string)
     return null;
   }
   return id;
-}
-
-export function trackPageView(): void {
-  if (typeof window === "undefined" || !META_PIXEL_ID) return;
-  if (isPixelExcludedPath(window.location.pathname)) return;
-  try { window.fbq?.("track", "PageView"); } catch { /* never break the page */ }
 }
 
 // Purchase must count once per order even if the success path somehow runs
