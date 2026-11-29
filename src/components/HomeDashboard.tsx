@@ -390,7 +390,8 @@ export default function HomeDashboard({
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
             {isAdmin && (
               <button
-                onClick={() => router.push("/admin")}
+                // Full page load: drops the Meta pixel before any admin URL (see MetaPixel.tsx).
+                onClick={() => window.location.assign("/admin")}
                 title="Back to admin dashboard"
                 style={{
                   background: "none", border: "none", padding: 10, margin: -10,

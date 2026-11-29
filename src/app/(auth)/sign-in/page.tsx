@@ -34,7 +34,13 @@ export default function SignInPage() {
       isAdmin = (profile as Database["public"]["Tables"]["user"]["Row"] | null)?.role === "admin";
     }
 
-    router.push(isAdmin ? "/admin" : "/home");
+    // Full page load into /admin so the Meta pixel (if loaded earlier in this
+    // tab) is gone before any staff URL — see MetaPixel.tsx.
+    if (isAdmin) {
+      window.location.assign("/admin");
+      return;
+    }
+    router.push("/home");
     router.refresh();
   }
 
