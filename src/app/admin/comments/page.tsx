@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/supabase/requireAdmin";
+import { createClient } from "@/lib/supabase/server";
 import { beirutISODate } from "@/lib/dates";
 import { PageHeader } from "@/components/admin/ui";
 import KitchenComments, { type CommentRow } from "@/components/admin/KitchenComments";
@@ -35,9 +35,10 @@ async function readIn<T>(ids: (string | number)[], build: (ids: any[], from: num
 }
 
 async function loadComments(today: string, until: string): Promise<CommentRow[]> {
-  // Read-only, through the admin's own session: the is_admin() RLS policies
+  // Read-only, through the admin's own session (AdminLayout gates the page,
+  // like the other admin pages): the is_admin() RLS policies
   // on these tables already allow it, so no service-role client is needed.
-  const { supabase } = await requireAdmin();
+  const supabase = await createClient();
 
   const prefs = await readAll<{
     id: number; user_id: string; recipe_id: number; comment: string | null;
