@@ -73,7 +73,7 @@ export default function NotesPanel({ cookDate, rows, items }: { cookDate: string
                       {n.date && <strong style={{ marginRight: 6, padding: "1px 7px", borderRadius: 10, background: "#8a5a00", color: "#fff3dc", fontSize: 11.5 }}>
                         {weekday(n.date)}
                       </strong>}
-                      {n.recipe && <strong>{n.recipe}: </strong>}“{n.comment}”
+                      <strong>{n.recipe ?? `🥗 Side salad (${n.pots.map(p => p.name).join(", ")})`}: </strong>“{n.comment}”
                     </div>
                     <div style={{ fontSize: 12.5, color: "#7a5a20", marginTop: 2 }}>
                       {n.pots.map((p, i) => (
