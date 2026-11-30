@@ -13,7 +13,7 @@ import { track } from "@/lib/analytics";
 import * as metaPixel from "@/lib/metaPixel";
 import {
   generateMealPlan, getCheckoutSummary, confirmOrder, updateMealPlan, simplePriceSimulator,
-  applyAdvancedPlanning,
+  applyAdvancedPlanning, isNetworkError,
   type GenerateMealPlanResponse, type CheckoutSummaryResponse, type PlanDay, type Meal, type ChangeLog,
   type PlanSummaryPeriod, type ServingChange,
 } from "@/lib/flask";
@@ -26,6 +26,25 @@ import { conflictingAllergens, emptyAllergenFlags, type AllergenFlags } from "@/
 import AddressForm from "@/components/AddressForm";
 import SwapRecipeList from "@/components/SwapRecipeList";
 import ShapeYourDay, { ShapeReport, DayShapeAlert, parseStoredShape, parseShape, shapeIsSet, shapeRequest, type DayShape } from "@/components/ShapeYourDay";
+
+// What the client sees when generating fails. Analytics still gets the raw
+// message; customers shouldn't see "Load failed" or an HTML error page.
+function friendlyGenerateError(e: unknown): string {
+  if (isNetworkError(e)) {
+    return "We couldn't reach Akli — please check your connection and try again.";
+  }
+  const msg = e instanceof Error ? e.message : "";
+  const m = msg.match(/^generate_meal_plan error (\d+): ([\s\S]*)$/);
+  if (m) {
+    const status = Number(m[1]);
+    try {
+      const err = JSON.parse(m[2])?.error;
+      if (typeof err === "string" && err && status < 500) return err;
+    } catch { /* non-JSON body, e.g. an HTML error page */ }
+    if (status >= 500) return "Something went wrong on our side while building your plan. Please try again in a moment.";
+  }
+  return "Something went wrong. Please try again.";
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -2306,7 +2325,7 @@ export default function OrderFlow({
       track("order_step", { step: "review", day_count: result.days.length }, "order");
     } catch (e) {
       track("order_generate_failed", { error: e instanceof Error ? e.message : String(e) }, "order");
-      setGenErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      setGenErr(friendlyGenerateError(e));
       setStep("days");
     }
   }

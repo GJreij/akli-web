@@ -11,9 +11,14 @@ export async function updateUserRoleStatus(userId: string, role: string, status:
   const { supabase } = await requireAdmin();
 
   const update: Database["public"]["Tables"]["user"]["Update"] = { role, status };
-  await (supabase.from("user") as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase.from("user") as any) // eslint-disable-line @typescript-eslint/no-explicit-any
     .update(update)
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id");
+  // Surface failures instead of silently reporting "Saved" — RLS can block
+  // an update without raising an error (it just matches zero rows).
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error("No change saved — user not found or not allowed.");
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
 }

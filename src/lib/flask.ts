@@ -169,14 +169,32 @@ export interface GenerateMealPlanResponse {
   advanced_planning?: boolean;
 }
 
+// fetch() rejects with a TypeError ("Failed to fetch" on Chrome, "Load failed"
+// on Safari) when the request never got a response — flaky mobile data, a
+// VPN, the phone suspending the tab. These fail in ~1s while the server is
+// fine, so a quick silent retry usually gets through.
+export function isNetworkError(e: unknown): boolean {
+  return e instanceof TypeError;
+}
+
 export async function generateMealPlan(
   req: GenerateMealPlanRequest
 ): Promise<GenerateMealPlanResponse> {
-  const res = await fetch(`${FLASK_URL}/generate_meal_plan`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(req),
-  });
+  const body = JSON.stringify(req);
+  let res: Response | undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(`${FLASK_URL}/generate_meal_plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      });
+      break;
+    } catch (e) {
+      if (!isNetworkError(e) || attempt >= 2) throw e;
+      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
   if (!res.ok) throw new Error(`generate_meal_plan error ${res.status}: ${await res.text()}`);
   return res.json();
 }

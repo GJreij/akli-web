@@ -14,12 +14,18 @@ export default function AdminUserEditForm({
   const [status, setStatus] = useState(initialStatus ?? "active");
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   function handleSave() {
     setSaved(false);
+    setErr(null);
     startTransition(async () => {
-      await updateUserRoleStatus(userId, role, status);
-      setSaved(true);
+      try {
+        await updateUserRoleStatus(userId, role, status);
+        setSaved(true);
+      } catch (x) {
+        setErr(x instanceof Error ? x.message : "Save failed");
+      }
     });
   }
 
@@ -56,6 +62,9 @@ export default function AdminUserEditForm({
       >
         {pending ? "Saving…" : "Save"}
       </button>
+      {err && !pending && (
+        <span style={{ fontSize: 12, color: "#c0392b", alignSelf: "flex-end", marginBottom: 9 }}>{err}</span>
+      )}
       {saved && !pending && (
         <span style={{ fontSize: 12, color: C.teal, alignSelf: "flex-end", marginBottom: 9 }}>Saved</span>
       )}
