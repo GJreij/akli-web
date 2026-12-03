@@ -39,8 +39,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    // translate="no" + the google notranslate meta stop Edge/Chrome from
+    // auto-translating the app. Browser translation rewrites React's text
+    // nodes, and the next re-render then crashes the whole page with
+    // "Application error: a client-side exception" (a French-browser client
+    // hit this at checkout, Dec 2026).
+    <html lang="en" translate="no" suppressHydrationWarning>
       <head>
+        <meta name="google" content="notranslate" />
         {/* Opening animation gate: see SPLASH_GATE above. */}
         <script dangerouslySetInnerHTML={{ __html: SPLASH_GATE }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
