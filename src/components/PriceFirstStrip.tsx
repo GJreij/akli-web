@@ -7,10 +7,11 @@ import { COLORS } from "@/lib/theme";
 const C = { primary: COLORS.primary, tealDark: COLORS.tealDark, white: COLORS.white, border: COLORS.border, muted: COLORS.textMuted, offWhite: COLORS.offWhite };
 
 const IMG = "https://rjaypqibeymfopncjxkz.supabase.co/storage/v1/render/image/public/recipePicturesBucket/recipe_picture/";
+// Different dishes from the landing page, so people coming from it see new food.
 const DISHES = [
-  { src: `${IMG}1768683063415000.png?width=240&quality=70&format=webp`, alt: "Kebbe bel sayniye" },
-  { src: `${IMG}1781545787435000.png?width=240&quality=70&format=webp`, alt: "Chicken fajita wrap" },
-  { src: `${IMG}1768683275489000.png?width=240&quality=70&format=webp`, alt: "Lasagne" },
+  { src: `${IMG}1769529205942000.png?width=240&quality=70&format=webp`, alt: "Kafta with potatoes in tomato sauce" },
+  { src: `${IMG}1768681481899000.png?width=240&quality=70&format=webp`, alt: "Chicken pesto pasta" },
+  { src: `${IMG}1772793630535000.png?width=240&quality=70&format=webp`, alt: "Steak with mashed potatoes" },
 ];
 
 /**
