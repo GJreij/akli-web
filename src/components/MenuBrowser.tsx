@@ -308,7 +308,7 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
         </p>
         {guest && (
           <p style={{ margin: "10px 0 0", fontSize: 13, color: C.white, background: "rgba(255,255,255,0.1)", borderRadius: 10, padding: "8px 12px", lineHeight: 1.5 }}>
-            Order 1 meal or your whole day. Portions are cooked to your goal, and you see your price in 3 quick steps.
+            Order one meal or your whole day. Portions are cooked to your goal.
           </p>
         )}
         {days.length > 0 && <ModeSwitch mode={mode} setMode={setMode} />}
@@ -391,7 +391,7 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
             display: "flex", alignItems: "center", gap: 8,
           }}
         >
-          {guest ? "Get my plan and price" : "Order now"}
+          {guest ? "Get my plan" : "Order now"}
         </button>
       </div>
 

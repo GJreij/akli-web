@@ -176,7 +176,7 @@ export default function AkliApp({
   // two entry paths stay comparable in analytics_event.
   useEffect(() => {
     if (initialScreen === "onboarding") {
-      // The public /menu's "Get my plan and price" adds from=menu: count it
+      // The public /menu's "Get my plan" adds from=menu: count it
       // apart so it doesn't inflate the marketing-site handoff number.
       const fromMenu = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("from") === "menu";
       track("landing_cta_click", { source: fromMenu ? "app_menu" : "marketing_handoff" }, "onboarding");
@@ -867,7 +867,7 @@ export default function AkliApp({
               <div>
                 <PriceFirstStrip />
                 <h3 style={{ margin: "0 0 4px", fontSize: 20 }}>What brings you to Akli?</h3>
-                <p style={{ fontSize: 13, color: C.muted, margin: "0 0 6px" }}>Pick one. You&apos;ll see your exact price in 3 short steps.</p>
+                <p style={{ fontSize: 13, color: C.muted, margin: "0 0 6px" }}>Pick what fits best. You can change this later.</p>
                 <p style={{ fontSize: 12.5, color: C.light, margin: "0 0 18px" }}>
                   Ordered with us before?{" "}
                   <a href="#" onClick={e => { e.preventDefault(); goToSignIn("goal_step"); }}
