@@ -62,8 +62,10 @@ function recipePhotoStoragePath(url: string | null): string | null {
   return url.slice(idx + marker.length).split("?")[0] || null;
 }
 
+// Width AND height (resize=contain): with a width alone the image service
+// crops a full-height strip out of the middle instead of shrinking the photo.
 function recipePhotoPublicUrl(path: string): string {
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/render/image/public/${RECIPE_PHOTO_BUCKET}/${path}?width=800&quality=80&format=webp`;
+  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/render/image/public/${RECIPE_PHOTO_BUCKET}/${path}?width=800&height=800&resize=contain&quality=80&format=webp`;
 }
 
 export async function uploadRecipePhoto(id: number, formData: FormData) {
