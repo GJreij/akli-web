@@ -19,9 +19,10 @@ export default async function RootPage({
 
   if (user) redirect("/home");
 
-  // Marketing-site CTAs pass ?start=onboarding to skip this app's own
-  // landing screen and drop the visitor straight onto the first onboarding
-  // step (goal), instead of making them click "Get started" twice.
-  const initialScreen = params.start === "onboarding" ? "onboarding" : "landing";
-  return <AkliApp initialScreen={initialScreen} />;
+  // Everyone starts on the first onboarding step (goal). The old in-app
+  // landing screen was removed 2026-12-04: of the visitors who only saw it,
+  // 3% went on to pick a goal. The goal step shows the dishes, the
+  // flexibility and two sign-in links. ?start=onboarding from the marketing
+  // site still works; it now only tags the source in analytics.
+  return <AkliApp initialScreen="onboarding" />;
 }

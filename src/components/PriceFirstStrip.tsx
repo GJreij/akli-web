@@ -34,7 +34,8 @@ export default function PriceFirstStrip() {
       </div>
       <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.primary }}>Meals cooked to your macros, delivered daily</p>
       <p style={{ margin: "2px 0 0", fontSize: 12.5, color: C.muted, lineHeight: 1.5 }}>
-        Order one meal or your whole day, on the days you want. No subscription.{" "}
+        Order one meal or your whole day, on the days you want. No subscription.
+        Order 48h ahead, delivered the evening before.{" "}
         <Link href="/menu" onClick={() => track("strip_menu_click", {}, "onboarding")}
           style={{ color: C.tealDark, fontWeight: 600, textDecoration: "underline", whiteSpace: "nowrap" }}>
           This week&apos;s menu

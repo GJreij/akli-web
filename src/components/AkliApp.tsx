@@ -178,8 +178,12 @@ export default function AkliApp({
     if (initialScreen === "onboarding") {
       // The public /menu's "Get my plan" adds from=menu: count it
       // apart so it doesn't inflate the marketing-site handoff number.
-      const fromMenu = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("from") === "menu";
-      track("landing_cta_click", { source: fromMenu ? "app_menu" : "marketing_handoff" }, "onboarding");
+      // Visitors with neither (Instagram bio link, typed URL) are "direct":
+      // they used to see the in-app landing screen first.
+      const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      const source = qs?.get("from") === "menu" ? "app_menu"
+        : qs?.get("start") === "onboarding" ? "marketing_handoff" : "direct";
+      track("landing_cta_click", { source }, "onboarding");
     }
   }, [initialScreen]);
 
