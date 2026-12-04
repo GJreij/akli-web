@@ -1,14 +1,22 @@
-import { redirect } from "next/navigation";
+import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/lib/supabase/types";
 import MenuBrowser from "@/components/MenuBrowser";
 import { emptyAllergenFlags, type AllergenFlags } from "@/lib/allergens";
 import { collectMenuRecipes } from "@/lib/menuAvailability";
 import { beirutISODate } from "@/lib/dates";
 
 export default async function MenuPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/");
+  const authClient = await createClient();
+  const { data: { user } } = await authClient.auth.getUser();
+  // Logged-out visitors (Instagram, the landing page) get the same menu,
+  // read-only. recipe is only readable by signed-in users under RLS, so the
+  // menu is read server-side with the service role for them; only the
+  // public columns below are selected and nothing user-specific is read.
+  const guest = !user;
+  const supabase = (guest
+    ? createServiceClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    : authClient) as typeof authClient;
 
   const today = beirutISODate(0);
 
@@ -46,11 +54,13 @@ export default async function MenuPage() {
   });
 
   const [userRes, allergenRows, closuresRes] = await Promise.all([
-    supabase
-      .from("user")
-      .select("celery, cereals_containing_gluten, crustaceans, eggs, fish, lupin, milk, molluscs, sulphites, mustard, peanuts, sesame, soybeans, tree_nuts")
-      .eq("id", user.id)
-      .single(),
+    guest
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("user")
+          .select("celery, cereals_containing_gluten, crustaceans, eggs, fish, lupin, milk, molluscs, sulphites, mustard, peanuts, sesame, soybeans, tree_nuts")
+          .eq("id", user!.id)
+          .single(),
     (async () => {
       const recipeIds = Array.from(new Set(menus.flatMap(m => m.recipes.map(r => r.id))));
       if (recipeIds.length === 0) return [];
@@ -67,5 +77,5 @@ export default async function MenuPage() {
     recipeAllergens[recipe_id] = flags;
   }
 
-  return <MenuBrowser menus={menus} userAllergens={userAllergens} recipeAllergens={recipeAllergens} today={today} closedDays={closedDays} />;
+  return <MenuBrowser menus={menus} userAllergens={userAllergens} recipeAllergens={recipeAllergens} today={today} closedDays={closedDays} guest={guest} />;
 }

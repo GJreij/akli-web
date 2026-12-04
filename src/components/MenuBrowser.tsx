@@ -6,6 +6,7 @@ import MenuExplainer from "./MenuExplainer";
 import { IconArrowLeft, IconLeaf } from "@tabler/icons-react";
 import { conflictingAllergens, type AllergenFlags } from "@/lib/allergens";
 import { availabilityLabel, isAvailableOn, isRestricted, weekdaysBetween } from "@/lib/menuAvailability";
+import { track } from "@/lib/analytics";
 
 type RecipeRow = {
   id: number; name: string | null; description: string | null; photo: string | null;
@@ -237,14 +238,17 @@ const SECTIONS: { key: string; title: string; match: (r: RecipeRow) => boolean }
   { key: "snack", title: "Snacks", match: r => !r.could_be_breakfast && !r.could_be_lunch && !r.could_be_dinner && !!r.could_be_snack },
 ];
 
-export default function MenuBrowser({ menus, userAllergens, recipeAllergens, today, closedDays = [] }: {
+export default function MenuBrowser({ menus, userAllergens, recipeAllergens, today, closedDays = [], guest = false }: {
   menus: WeekMenu[];
   userAllergens: AllergenFlags;
   recipeAllergens: Record<number, AllergenFlags>;
   today: string;
   closedDays?: string[];
+  // Logged-out visitor: Back goes to the app's start, the button starts onboarding.
+  guest?: boolean;
 }) {
   const router = useRouter();
+  useEffect(() => { if (guest) track("menu_guest_view", {}, "onboarding"); }, [guest]);
   const [activeRecipe, setActiveRecipe] = useState<RecipeRow | null>(null);
 
   // Every open weekday from today on that some menu covers, with what's cooked that day.
@@ -289,7 +293,7 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
       <div style={{ background: C.primary, padding: "20px 20px 20px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
           <button
-            onClick={() => router.back()}
+            onClick={() => (guest ? router.push("/") : router.back())}
             style={{ background: "none", border: "none", padding: 0, color: "rgba(255,255,255,0.6)", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}
           >
             <IconArrowLeft size={16} /> Back
@@ -302,6 +306,11 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "rgba(255,255,255,0.65)" }}>
           {mode === "day" ? "Pick a day to see what's cooking" : "Everything on the menu that week"}
         </p>
+        {guest && (
+          <p style={{ margin: "10px 0 0", fontSize: 13, color: C.white, background: "rgba(255,255,255,0.1)", borderRadius: 10, padding: "8px 12px", lineHeight: 1.5 }}>
+            Order 1 meal or your whole day. Portions are cooked to your goal, and you see your price in 3 quick steps.
+          </p>
+        )}
         {days.length > 0 && <ModeSwitch mode={mode} setMode={setMode} />}
       </div>
 
@@ -369,7 +378,10 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
       {/* Order now FAB */}
       <div style={{ position: "fixed", bottom: "max(24px, calc(env(safe-area-inset-bottom, 0px) + 10px))", left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
         <button
-          onClick={() => router.push("/order/new")}
+          onClick={() => {
+            if (guest) { track("menu_guest_cta", { mode }, "onboarding"); router.push("/?start=onboarding&from=menu"); }
+            else router.push("/order/new");
+          }}
           style={{
             pointerEvents: "all",
             background: C.primary, color: C.white,
@@ -379,7 +391,7 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
             display: "flex", alignItems: "center", gap: 8,
           }}
         >
-          Order now
+          {guest ? "Get my plan and price" : "Order now"}
         </button>
       </div>
 

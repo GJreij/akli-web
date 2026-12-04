@@ -7,6 +7,7 @@ import * as metaPixel from "@/lib/metaPixel";
 import { simplePriceSimulator } from "@/lib/flask";
 import { checkGuestEmail } from "@/app/actions";
 import { COUNTRY_CODES } from "@/lib/theme";
+import PriceFirstStrip from "@/components/PriceFirstStrip";
 import { ageFromDob, daysInMonth, byWeight, byPercent, macrosFromDiet, formatPrice, formatPricePerMeal, priceComparison, DIET_OPTIONS, KCAL_FLOOR, KCAL_CEIL, KCAL_STEP } from "@/lib/macros";
 import type { DietType } from "@/lib/macros";
 import type { Database } from "@/lib/supabase/types";
@@ -175,7 +176,10 @@ export default function AkliApp({
   // two entry paths stay comparable in analytics_event.
   useEffect(() => {
     if (initialScreen === "onboarding") {
-      track("landing_cta_click", { source: "marketing_handoff" }, "onboarding");
+      // The public /menu's "Get my plan and price" adds from=menu: count it
+      // apart so it doesn't inflate the marketing-site handoff number.
+      const fromMenu = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("from") === "menu";
+      track("landing_cta_click", { source: fromMenu ? "app_menu" : "marketing_handoff" }, "onboarding");
     }
   }, [initialScreen]);
 
@@ -861,8 +865,9 @@ export default function AkliApp({
             {/* GOAL */}
             {step === "goal" && (
               <div>
+                <PriceFirstStrip />
                 <h3 style={{ margin: "0 0 4px", fontSize: 20 }}>What brings you to Akli?</h3>
-                <p style={{ fontSize: 13, color: C.muted, margin: "0 0 6px" }}>Pick what fits best. You can change this later.</p>
+                <p style={{ fontSize: 13, color: C.muted, margin: "0 0 6px" }}>Pick one. You&apos;ll see your exact price in 3 short steps.</p>
                 <p style={{ fontSize: 12.5, color: C.light, margin: "0 0 18px" }}>
                   Ordered with us before?{" "}
                   <a href="#" onClick={e => { e.preventDefault(); goToSignIn("goal_step"); }}
