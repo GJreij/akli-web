@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import MenuExplainer from "./MenuExplainer";
 import { IconArrowLeft, IconLeaf } from "@tabler/icons-react";
 import { conflictingAllergens, type AllergenFlags } from "@/lib/allergens";
 import { availabilityLabel, isAvailableOn, isRestricted, weekdaysBetween } from "@/lib/menuAvailability";
@@ -324,6 +325,7 @@ export default function MenuBrowser({ menus, userAllergens, recipeAllergens, tod
           </p>
         ) : (
           <>
+            <MenuExplainer />
             <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 19, fontWeight: 500, margin: "0 0 14px", color: "#1a1a1a" }}>
               {mode === "day"
                 ? new Date(selected + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })

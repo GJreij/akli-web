@@ -54,6 +54,9 @@ export default function SwapRecipeList({
 
   return (
     <>
+      <p style={{ margin: "0 0 10px", fontSize: 12.5, color: C.light, lineHeight: 1.4 }}>
+        These dishes are cooked on {shortDay(date)}.{otherDays.length > 0 ? " Greyed-out ones are cooked on other days only." : ""}
+      </p>
       {available.length === 0 && (
         <p style={{ textAlign: "center", color: C.light, marginTop: 24, fontSize: 13 }}>
           Nothing else for {mealType} on {shortDay(date)}.

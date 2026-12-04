@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { PackagingDay, PackagingClient, PackagingRecipe } from "@/lib/flask";
-import { markPackaged } from "@/app/admin/packaging/actions";
+import { markPackaged, markManyPackaged } from "@/app/admin/packaging/actions";
 import { mealTypeRank } from "@/lib/mealOrder";
 import { C } from "../ui";
 
@@ -229,6 +229,38 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
   const [pending, startTransition] = useTransition();
   const [marking, setMarking] = useState<number | null>(null);
   const [expandedClients, setExpandedClients] = useState<Set<string>>(new Set());
+  const [openDone, setOpenDone] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<"all" | "todo" | "done">("todo");
+  const [query, setQuery] = useState("");
+  const [bagBusy, setBagBusy] = useState<string | null>(null);
+  // Cutlery checkpoint ticks live on this phone (they're a packing aid, not data).
+  const [cutleryGiven, setCutleryGiven] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try { setCutleryGiven(new Set(JSON.parse(localStorage.getItem("akli.cutlery.given") ?? "[]") as string[])); } catch { /* ignore */ }
+  }, []);
+  function toggleCutlery(key: string) {
+    setCutleryGiven(prev => {
+      const n = new Set(prev);
+      if (n.has(key)) n.delete(key); else n.add(key);
+      try { localStorage.setItem("akli.cutlery.given", JSON.stringify([...n].slice(-1000))); } catch { /* ignore */ }
+      return n;
+    });
+  }
+
+  function markBag(key: string, client: PackagingClient, packaged: boolean) {
+    const ids = client.recipes.filter(r => (r.packaging_status === "completed") !== packaged).map(r => r.meal_plan_day_recipe_id);
+    setBagBusy(key);
+    startTransition(async () => {
+      try {
+        await markManyPackaged(ids, packaged);
+        router.refresh();
+      } catch (e) {
+        alert(e instanceof Error ? e.message : "Failed to update packaging status.");
+      } finally {
+        setBagBusy(null);
+      }
+    });
+  }
 
   function toggle(mpdrId: number, currentlyPackaged: boolean) {
     setMarking(mpdrId);
@@ -256,8 +288,62 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
     return <p style={{ fontSize: 13, color: C.light, margin: 0 }}>No deliveries scheduled for this range.</p>;
   }
 
+  const nameOf = (c: PackagingClient) => `${c.name ?? ""} ${c.last_name ?? ""}`.trim() || "Unknown client";
+  const bagDone = (c: PackagingClient) => c.recipes.length > 0 && c.recipes.every(r => r.packaging_status === "completed");
+  const allClients = days.flatMap(d => d.slots.flatMap(sl => sl.clients.map(c => ({ day: d.delivery_date, slot: sl, c }))));
+  const bagsDone = allClients.filter(x => bagDone(x.c)).length;
+  const cutleryList = allClients.filter(x => x.c.needs_cutlery).sort((a, b) => a.day.localeCompare(b.day) || nameOf(a.c).localeCompare(nameOf(b.c)));
+  const cutKey = (day: string, c: PackagingClient) => `${day}|${nameOf(c)}`;
+  const cutleryDone = cutleryList.filter(x => cutleryGiven.has(cutKey(x.day, x.c))).length;
+  const pill = (on: boolean): React.CSSProperties => ({
+    minHeight: 36, padding: "0 14px", borderRadius: 18, fontSize: 13, fontWeight: 700, cursor: "pointer",
+    background: on ? C.primary : C.white, color: on ? C.white : C.primary, border: `1.5px solid ${on ? C.primary : C.border}`,
+  });
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 5, background: C.white, border: `1px solid ${C.border}`, borderRadius: 14, padding: "10px 14px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <strong style={{ fontSize: 15, color: bagsDone === allClients.length ? C.tealDark : C.primary, marginRight: 6 }}>
+          Bags done {bagsDone} / {allClients.length}
+        </strong>
+        <button style={pill(view === "todo")} onClick={() => setView("todo")}>To pack</button>
+        <button style={pill(view === "done")} onClick={() => setView("done")}>Done</button>
+        <button style={pill(view === "all")} onClick={() => setView("all")}>All</button>
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name"
+          style={{ padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: 150 }} />
+      </div>
+
+      {/* Cutlery checkpoint: everyone who asked for cutlery, in one list. */}
+      <div style={{ background: "#eef6f6", border: `2px solid ${C.tealDark}`, borderRadius: 14, padding: "12px 14px" }}>
+        <p style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 800, color: C.tealDark }}>
+          🍴 Cutlery checkpoint · {cutleryDone} / {cutleryList.length} bags have cutlery
+        </p>
+        {cutleryList.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 13, color: C.muted }}>Nobody asked for cutlery in this range.</p>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 6 }}>
+            {cutleryList.map(x => {
+              const k = cutKey(x.day, x.c);
+              const on = cutleryGiven.has(k);
+              return (
+                <button key={k} type="button" onClick={() => toggleCutlery(k)} style={{
+                  display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 8, cursor: "pointer",
+                  background: on ? "#d6ecec" : C.white, border: `1px solid ${on ? C.tealDark : C.border}`,
+                }}>
+                  <span style={{ flex: "0 0 20px", height: 20, borderRadius: 5, border: `2px solid ${on ? C.tealDark : C.light}`, background: on ? C.tealDark : C.white, color: C.white, fontSize: 13, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{on ? "✓" : ""}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: C.primary, textDecoration: on ? "line-through" : "none" }}>
+                    {nameOf(x.c)}
+                    <span style={{ display: "block", fontSize: 11, fontWeight: 500, color: C.muted }}>
+                      {days.length > 1 ? `${x.day.slice(5)} · ` : ""}{fmtSlot(x.slot)} · {x.c.recipes.length} meal{x.c.recipes.length === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {days.map(day => (
         <div key={day.delivery_date} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 14, padding: "14px 16px" }}>
           <p style={{ margin: "0 0 10px", fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 500, color: C.primary }}>
@@ -278,12 +364,28 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {[...slot.clients]
+                    .filter(c => !query.trim() || nameOf(c).toLowerCase().includes(query.trim().toLowerCase()))
+                    .filter(c => view === "all" || (view === "done") === bagDone(c))
                     .sort((a, b) => `${a.name ?? ""} ${a.last_name ?? ""}`.trim().localeCompare(`${b.name ?? ""} ${b.last_name ?? ""}`.trim()))
                     .map((client, ci) => {
                     const clientKey = `${day.delivery_date}-${slot.slot_id}-${ci}`;
                     const isExpanded = expandedClients.has(clientKey);
                     const eatDays = groupByEatDay(client);
                     const multiDay = eatDays.length > 1;
+                    const isBagDone = bagDone(client);
+                    const showBody = !isBagDone || openDone.has(clientKey);
+                    const packedCount = client.recipes.filter(r => r.packaging_status === "completed").length;
+                    if (isBagDone && !showBody) {
+                      return (
+                        <div key={ci} style={{ display: "flex", alignItems: "center", gap: 8, background: "#e7f4ea", border: "1.5px solid #9bc9a8", borderRadius: 8, padding: "8px 10px" }}>
+                          <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: "#1f5f33" }}>
+                            ✓ {nameOf(client)} · {client.recipes.length} meals{client.needs_cutlery ? " · 🍴" : ""}
+                          </span>
+                          <button onClick={() => setOpenDone(p => new Set([...p, clientKey]))} style={{ background: "none", border: "none", color: C.tealDark, fontSize: 12, textDecoration: "underline", cursor: "pointer" }}>Open</button>
+                          <button disabled={bagBusy === clientKey} onClick={() => markBag(clientKey, client, false)} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 6, padding: "4px 8px", fontSize: 12, cursor: "pointer" }}>Undo</button>
+                        </div>
+                      );
+                    }
                     return (
                     <div key={ci} style={{ background: C.white, borderRadius: 8, padding: "8px 10px", border: `1px solid ${C.border}` }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
@@ -309,6 +411,15 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
                             </span>
                           )}
                         </p>
+                        <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: C.muted }}>{packedCount}/{client.recipes.length} meals</span>
+                        <button
+                          disabled={bagBusy === clientKey}
+                          onClick={() => markBag(clientKey, client, !isBagDone)}
+                          style={{ background: isBagDone ? C.tealDark : C.primary, color: C.white, border: "none", borderRadius: 6, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", opacity: bagBusy === clientKey ? 0.6 : 1 }}
+                        >
+                          {bagBusy === clientKey ? "Saving…" : isBagDone ? "Bag done ✓ (undo)" : "✓ Bag done"}
+                        </button>
                         <button
                           onClick={() => toggleClientExpanded(clientKey)}
                           style={{
@@ -318,6 +429,7 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
                         >
                           {isExpanded ? "Hide combination" : "View combination"}
                         </button>
+                        </span>
                       </div>
 
                       {isExpanded && eatDays.map(([eatDay, recipes]) => (

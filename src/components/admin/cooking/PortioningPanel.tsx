@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getPortioningSummary, type PortioningSummary } from "@/lib/flask";
 import { savePortioning } from "@/app/admin/cooking/actions";
 import { mealTypeRank } from "@/lib/mealOrder";
@@ -174,6 +174,42 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
 
   const included = rows.filter(r => !out.has(r.key));
 
+  // Cards view: filters + "done" ticks (what's physically in the box).
+  const [query, setQuery] = useState("");
+  const [mealFilter, setMealFilter] = useState<string | null>(null);
+  const [qtyFilter, setQtyFilter] = useState<number | null>(null);
+  const [sortBy, setSortBy] = useState<"name" | "qty" | "meal">("name");
+  const [hideDone, setHideDone] = useState(false);
+  // Done ticks are saved on this phone, keyed by serving ids, so closing and
+  // reopening the window keeps who was already portioned.
+  const doneKeyOf = (row: RowInfo) => Object.values(row.perTarget).flat().map(e => e.servingId).sort((a, b) => a - b).join("-");
+  const [done, setDone] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try { return new Set(JSON.parse(localStorage.getItem("akli.portion.done") ?? "[]") as string[]); } catch { return new Set(); }
+  });
+  function toggleDone(row: RowInfo) {
+    const k = doneKeyOf(row);
+    setDone(prev => {
+      const n = new Set(prev);
+      if (n.has(k)) n.delete(k); else n.add(k);
+      try { localStorage.setItem("akli.portion.done", JSON.stringify([...n].slice(-2000))); } catch { /* storage full: ticks stay for this session */ }
+      return n;
+    });
+  }
+  const rowServings = (row: RowInfo) => r2(targets.reduce((s, t) => s + (row.perTarget[t.subrecipeId] ?? []).reduce((a, e) => a + e.demand, 0), 0));
+  const mealOptions = [...new Set(rows.map(r => r.mealLabel ?? "—"))].sort();
+  const qtyOptions = [...new Set(rows.map(rowServings))].sort((a, b) => a - b);
+  const visibleRows = rows
+    .filter(r => !query.trim() || r.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter(r => mealFilter == null || (r.mealLabel ?? "—") === mealFilter)
+    .filter(r => qtyFilter == null || rowServings(r) === qtyFilter)
+    .filter(r => !hideDone || !done.has(doneKeyOf(r)))
+    .sort((a, b) =>
+      sortBy === "qty" ? rowServings(a) - rowServings(b) || a.name.localeCompare(b.name)
+      : sortBy === "meal" ? (a.mealLabel ?? "").localeCompare(b.mealLabel ?? "") || a.name.localeCompare(b.name)
+      : 0);
+  const doneCount = rows.filter(r => !out.has(r.key) && done.has(doneKeyOf(r))).length;
+
   function rowDemand(row: RowInfo, subrecipeId: number) {
     return (row.perTarget[subrecipeId] ?? []).reduce((sum, e) => sum + e.demand, 0);
   }
@@ -311,7 +347,7 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 }}>
-      <div style={{ background: C.white, borderRadius: 16, padding: 22, width: "100%", maxWidth: 680, maxHeight: "85dvh", overflowY: "auto" }}>
+      <div style={{ background: C.white, borderRadius: 16, padding: 18, width: "100%", maxWidth: 1180, maxHeight: "96dvh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
           <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 19, color: C.primary }}>
             Portion {targets.map(t => t.name).join(" + ")}
@@ -476,85 +512,122 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
               );
             })()}
 
-            <table style={{ width: "100%", fontSize: 12.5, borderCollapse: "collapse", margin: "10px 0 14px" }}>
-              <thead>
-                <tr style={{ textAlign: "left", color: C.light, borderBottom: `1px solid ${C.border}` }}>
-                  <th style={{ padding: "4px 6px" }}>Client</th>
-                  <th style={{ padding: "4px 6px" }}>Delivery date</th>
-                  <th style={{ padding: "4px 6px" }}>Meal</th>
-                  {targets.map(t => (
-                    <th key={t.subrecipeId} colSpan={2} style={{ padding: "4px 6px" }}>{t.name}</th>
-                  ))}
-                </tr>
-                <tr style={{ textAlign: "left", color: C.light, borderBottom: `1px solid ${C.border}`, fontSize: 11 }}>
-                  <th></th>
-                  <th></th>
-                  <th></th>
-                  {targets.map(t => (
-                    <Fragment key={t.subrecipeId}>
-                      <th style={{ padding: "2px 6px" }}>Servings</th>
-                      <th style={{ padding: "2px 6px" }}>Grams</th>
-                    </Fragment>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(row => {
-                  const isOut = out.has(row.key);
-                  return (
-                  <tr key={row.key} style={{ borderBottom: `1px solid ${C.offWhite}`, background: isOut ? "#f4f1ee" : undefined, opacity: isOut ? 0.6 : 1 }}>
-                    <td style={{ padding: "6px 6px", fontWeight: 600 }}>
-                      <span style={{ textDecoration: isOut ? "line-through" : "none" }}>{row.name}</span>
-                      <button
-                        onClick={() => setOut(prev => { const n = new Set(prev); n.has(row.key) ? n.delete(row.key) : n.add(row.key); return n; })}
-                        style={{
-                          marginLeft: 6, padding: "2px 8px", borderRadius: 10, fontSize: 11, fontWeight: 700, cursor: "pointer",
-                          background: isOut ? C.primary : C.white, color: isOut ? C.white : C.muted, border: `1px solid ${isOut ? C.primary : C.border}`,
-                        }}>
-                        {isOut ? "Put back" : "Leave out"}
-                      </button>
+            {/* Totals: how many boxes of each size, per item (e.g. pita 0.5 × 2 · 1 × 3). */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, margin: "10px 0 8px", background: C.offWhite, borderRadius: 10, padding: "8px 12px" }}>
+              {targets.map(t => {
+                const counts = new Map<number, number>();
+                for (const r of included) {
+                  const d = r2(rowDemand(r, t.subrecipeId));
+                  if (d > 0) counts.set(d, (counts.get(d) ?? 0) + 1);
+                }
+                const parts = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+                return (
+                  <div key={t.subrecipeId} style={{ fontSize: 13, color: C.primary }}>
+                    <strong>{t.name}:</strong>{" "}
+                    {parts.length === 0 ? "—" : parts.map(([size, n]) => (
+                      <button key={size} onClick={() => setQtyFilter(q => q === size ? null : size)} style={{
+                        margin: "0 4px 2px 0", padding: "2px 9px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: "pointer",
+                        background: qtyFilter === size && targets.length === 1 ? C.primary : C.white,
+                        color: qtyFilter === size && targets.length === 1 ? C.white : C.primary, border: `1px solid ${C.border}`,
+                      }}>{size} serving × {n}</button>
+                    ))}
+                    <span style={{ color: C.muted }}> = {r2(totalDemand(t.subrecipeId))} servings · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
+                  </div>
+                );
+              })}
+              <div style={{ fontSize: 13, fontWeight: 700, color: doneCount === included.length && included.length > 0 ? "#1f7a3a" : C.primary }}>
+                ✓ Done {doneCount} / {included.length}
+              </div>
+            </div>
+
+            {/* Filters */}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name"
+                style={{ padding: "7px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: 150 }} />
+              <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)}
+                style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13 }}>
+                <option value="name">Sort: name</option>
+                <option value="qty">Sort: quantity</option>
+                <option value="meal">Sort: recipe</option>
+              </select>
+              {mealOptions.length > 1 && (
+                <select value={mealFilter ?? ""} onChange={e => setMealFilter(e.target.value || null)}
+                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, maxWidth: 240 }}>
+                  <option value="">All recipes</option>
+                  {mealOptions.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              )}
+              {qtyOptions.length > 1 && (
+                <select value={qtyFilter ?? ""} onChange={e => setQtyFilter(e.target.value === "" ? null : Number(e.target.value))}
+                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13 }}>
+                  <option value="">All quantities</option>
+                  {qtyOptions.map(q => <option key={q} value={q}>{q} serving</option>)}
+                </select>
+              )}
+              <label style={{ fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 4 }}>
+                <input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} /> Hide done
+              </label>
+              {(query || mealFilter || qtyFilter != null) && (
+                <button onClick={() => { setQuery(""); setMealFilter(null); setQtyFilter(null); }}
+                  style={{ background: "none", border: "none", color: C.tealDark, fontSize: 12.5, textDecoration: "underline", cursor: "pointer" }}>Clear filters</button>
+              )}
+              <span style={{ fontSize: 12, color: C.light }}>Tap a card when the box is filled.</span>
+            </div>
+
+            {/* One card per box: tap = done. */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 6, margin: "0 0 14px" }}>
+              {visibleRows.map(row => {
+                const isOut = out.has(row.key);
+                const isDone = !isOut && done.has(doneKeyOf(row));
+                const multiDay = new Set(rows.map(r => r.date)).size > 1;
+                return (
+                  <div key={row.key} role="button" tabIndex={0}
+                    onClick={() => { if (!isOut) toggleDone(row); }}
+                    onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && !isOut) { e.preventDefault(); toggleDone(row); } }}
+                    style={{
+                      position: "relative", borderRadius: 10, padding: "7px 9px", cursor: isOut ? "default" : "pointer", userSelect: "none",
+                      border: `1.5px solid ${isDone ? "#9bc9a8" : row.allergens.size ? "#e8a25a" : C.border}`,
+                      background: isOut ? "#f4f1ee" : isDone ? "#e7f4ea" : C.white, opacity: isOut ? 0.55 : isDone ? 0.75 : 1,
+                    }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 4, alignItems: "baseline" }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, textDecoration: isDone || isOut ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {isDone ? "✓ " : ""}{row.name}
+                      </span>
                       {row.allergens.size > 0 && (
-                        <span
-                          title={`Allergic to ${ALLERGENS.filter(a => row.allergens.has(a.key)).map(a => a.label).join(", ")}`}
-                          style={{ marginLeft: 5, fontSize: 11, fontWeight: 600, color: "#c45f00" }}
-                        >
-                          ⚠️
-                        </span>
+                        <span title={`Allergic to ${ALLERGENS.filter(a => row.allergens.has(a.key)).map(a => a.label).join(", ")}`} style={{ fontSize: 12 }}>⚠️</span>
                       )}
-                      {row.clientId && notes?.[row.clientId]?.map(n => (
-                        <span key={n} style={{ display: "block", marginTop: 2, fontSize: 12, fontWeight: 600, color: "#8a5a00" }}>💬 {n}</span>
-                      ))}
-                    </td>
-                    <td style={{ padding: "6px 6px", color: C.muted, whiteSpace: "nowrap" }}>{row.date ?? "—"}</td>
-                    <td style={{ padding: "6px 6px", color: C.muted, whiteSpace: "nowrap" }}>{row.mealLabel ?? "—"}</td>
+                    </div>
                     {targets.map(t => {
                       const entries = row.perTarget[t.subrecipeId];
-                      const grams = entries?.length ? gramsFor(row, t.subrecipeId) : null;
-                      const savedGrams = entries?.length ? savedGramsFor(row, t.subrecipeId) : null;
-                      // A freshly-typed weight always previews ahead of whatever
-                      // was saved before — only fall back to the saved value
-                      // when nothing new has been entered yet.
+                      if (!entries?.length) return null;
+                      const grams = gramsFor(row, t.subrecipeId);
+                      const savedGrams = savedGramsFor(row, t.subrecipeId);
                       const showSaved = grams == null && savedGrams != null;
                       return (
-                        <Fragment key={t.subrecipeId}>
-                          <td style={{ padding: "6px 6px", color: C.muted }}>{entries?.length ? rowDemand(row, t.subrecipeId) : "—"}</td>
-                          <td style={{ padding: "6px 6px", fontWeight: 600, color: showSaved ? C.muted : C.tealDark }}>
-                            {isOut && !showSaved
-                              ? "left out"
-                              : grams != null
-                                ? `${grams.toFixed(1)}g`
-                                : showSaved
-                                  ? `${savedGrams.toFixed(1)}g ✓ saved`
-                                  : "—"}
-                          </td>
-                        </Fragment>
+                        <div key={t.subrecipeId} style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 13 }}>
+                          <span style={{ color: C.muted }}>{targets.length > 1 ? `${t.name.slice(0, 14)} ` : ""}×{r2(rowDemand(row, t.subrecipeId))}</span>
+                          <strong style={{ fontSize: 15, color: showSaved ? C.muted : C.tealDark }}>
+                            {isOut ? "out" : grams != null ? `${Math.round(grams)} g` : showSaved ? `${Math.round(savedGrams)} g` : ""}
+                          </strong>
+                        </div>
                       );
                     })}
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                    <div style={{ fontSize: 11, color: C.light, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {multiDay && row.date ? `${row.date.slice(5)} · ` : ""}{row.mealLabel ?? ""}
+                    </div>
+                    {row.clientId && notes?.[row.clientId]?.map(n => (
+                      <div key={n} style={{ marginTop: 2, fontSize: 11.5, fontWeight: 600, color: "#8a5a00" }}>💬 {n}</div>
+                    ))}
+                    <button
+                      onClick={e => { e.stopPropagation(); setOut(prev => { const n = new Set(prev); if (n.has(row.key)) n.delete(row.key); else n.add(row.key); return n; }); }}
+                      style={{ marginTop: 4, padding: "1px 7px", borderRadius: 9, fontSize: 10.5, fontWeight: 700, cursor: "pointer", background: isOut ? C.primary : C.white, color: isOut ? C.white : C.muted, border: `1px solid ${isOut ? C.primary : C.border}` }}>
+                      {isOut ? "Put back" : "Leave out"}
+                    </button>
+                  </div>
+                );
+              })}
+              {visibleRows.length === 0 && <p style={{ fontSize: 13, color: C.light }}>Nobody matches these filters.</p>}
+            </div>
 
             <button
               onClick={handleSave}
