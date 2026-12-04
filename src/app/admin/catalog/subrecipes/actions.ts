@@ -37,6 +37,16 @@ function parseKitchenFields(formData: FormData) {
   };
 }
 
+// Solver serving step: "" = standard (NULL), "1" = whole servings only,
+// "0" = open amount (any amount from 0.5, 2 decimals). Only written when the
+// form has the field, so other forms never reset it.
+function parseServingStep(formData: FormData) {
+  if (!formData.has("serving_step")) return {};
+  const v = String(formData.get("serving_step") ?? "");
+  const n = v === "" ? null : Number(v);
+  return { serving_step: n != null && Number.isFinite(n) && n >= 0 ? n : null };
+}
+
 function parseSubrecipeForm(formData: FormData) {
   return {
     name: String(formData.get("name") ?? "").trim(),
@@ -55,6 +65,7 @@ function parseSubrecipeForm(formData: FormData) {
     sugar: num(formData, "sugar"),
     tenant_id: 1,
     ...parseKitchenFields(formData),
+    ...parseServingStep(formData),
   };
 }
 

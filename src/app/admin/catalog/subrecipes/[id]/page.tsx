@@ -40,7 +40,10 @@ export default async function SubrecipeDetailPage({ params }: { params: Promise<
     prep_type?: string | null; skill?: string | null; equipment?: string | null;
     fridge_days?: number | null; freezer_days?: number | null;
     active_minutes?: number | null; total_minutes?: number | null; prep_ahead?: string | null;
+    serving_step?: number | null;
   };
+  const step = kitchen.serving_step;
+  const stepValue = step == null ? "" : String(step);
 
   const composition = (compositionRes.data ?? []) as SubrecIngred[];
   const allIngredients = (ingredientsRes.data ?? []) as Ingredient[];
@@ -80,6 +83,19 @@ export default async function SubrecipeDetailPage({ params }: { params: Promise<
                   Side salad
                 </label>
               </div>
+              <label style={labelStyle}>Servings in a plan
+                <select key={stepValue} name="serving_step" defaultValue={stepValue} style={inputStyle}>
+                  <option value="">Standard (as before: halves and quarters allowed)</option>
+                  <option value="1">Whole servings only (1, 2, 3…)</option>
+                  <option value="0">Open amount (any amount from 0.5, portioned by weight)</option>
+                  {stepValue !== "" && stepValue !== "1" && stepValue !== "0" && (
+                    <option value={stepValue}>Steps of {stepValue}</option>
+                  )}
+                </select>
+              </label>
+              <p style={{ fontSize: 11.5, color: C.light, margin: 0 }}>
+                Whole servings suit sauces, dressings, side salads, toppings, fruit and bread. Open amounts suit pot and tray items (rice, pasta, mash, shredded protein, roasted potatoes). Applies to new plans and swaps; booked orders keep their amounts.
+              </p>
               <p style={{ fontSize: 11.5, color: C.light, margin: 0 }}>
                 Side salads show in clients&apos; My Tastes (like / don&apos;t like / note) and can be removed per meal while ordering. A recipe should have at most one.
               </p>

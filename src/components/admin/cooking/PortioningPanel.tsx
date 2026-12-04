@@ -7,6 +7,7 @@ import { mealTypeRank } from "@/lib/mealOrder";
 import { ALLERGENS } from "@/lib/allergens";
 import { C } from "../ui";
 import { decimalInput } from "../kitchen-simple/shared";
+import { createClient } from "@/lib/supabase/client";
 
 export interface PortionTarget {
   subrecipeId: number;
@@ -44,6 +45,12 @@ const fmtG = (g: number) => `${Math.round(g).toLocaleString("en-US")} g`;
 export interface PortionDay { date: string; label: string; mpdrIds: number[]; servings: number }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+// Open-amount items (subrecipe.serving_step = 0: rice, pasta, mash, tray
+// potatoes…) come in many sizes, so they're weighed box by box: grams are
+// rounded to 5 g for clean scale readings, and the size chips are replaced
+// by a weigh list sorted small → large.
+const r5 = (g: number) => Math.round(g / 5) * 5;
+const WEIGH_LIST_KEY = "akli.portion.weighList.hidden";
 // On a card, "Chicken Mango Salad — Dressing" → "Dressing".
 const shortName = (n: string) => (n.includes(" — ") ? n.split(" — ").pop()! : n).slice(0, 16);
 
@@ -98,6 +105,31 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const setOut = (next: Set<string> | ((prev: Set<string>) => Set<string>)) => { setOutRaw(next); setSaved(false); };
+
+  // Serving step per subrecipe (0 = open amount).
+  const [steps, setSteps] = useState<Record<number, number | null>>({});
+  const stepIds = baseTargets.map(t => t.subrecipeId).join(",");
+  useEffect(() => {
+    const ids = stepIds.split(",").map(Number).filter(Boolean);
+    if (!ids.length) return;
+    let cancelled = false;
+    (createClient().from("subrecipe") as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .select("id, serving_step").in("id", ids)
+      .then(({ data }: { data: { id: number; serving_step: number | null }[] | null }) => {
+        if (cancelled || !data) return;
+        setSteps(Object.fromEntries(data.map(r => [r.id, r.serving_step == null ? null : Number(r.serving_step)])));
+      });
+    return () => { cancelled = true; };
+  }, [stepIds]);
+  const isOpen = (subrecipeId: number) => steps[subrecipeId] === 0;
+  const [weighListHidden, setWeighListHidden] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try { return localStorage.getItem(WEIGH_LIST_KEY) === "1"; } catch { return false; }
+  });
+  function toggleWeighList(hidden: boolean) {
+    setWeighListHidden(hidden);
+    try { localStorage.setItem(WEIGH_LIST_KEY, hidden ? "1" : "0"); } catch { /* ignore */ }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -208,7 +240,8 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
   // (base + dressing + chicken) gives a number that means nothing.
   const rowServings = (row: RowInfo) => r2((row.perTarget[targets[0]?.subrecipeId] ?? []).reduce((a, e) => a + e.demand, 0));
   const mealOptions = [...new Set(rows.map(r => r.mealLabel ?? "—"))].sort();
-  const qtyOptions = [...new Set(rows.map(rowServings))].sort((a, b) => a - b);
+  const mainOpen = targets.length > 0 && isOpen(targets[0].subrecipeId);
+  const qtyOptions = mainOpen ? [] : [...new Set(rows.map(rowServings))].sort((a, b) => a - b);
   const visibleRows = rows
     .filter(r => !query.trim() || r.name.toLowerCase().includes(query.trim().toLowerCase()))
     .filter(r => mealFilter == null || (r.mealLabel ?? "—") === mealFilter)
@@ -268,14 +301,15 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
     if (!entries || entries.length === 0) return null;
     const mode = modes[subrecipeId] ?? "total";
     const demand = rowDemand(row, subrecipeId);
+    const round = (g: number) => (isOpen(subrecipeId) ? r5(g) : g);
     if (mode === "per_serving") {
       const weight = numIn(weights[subrecipeId]);
-      return weight > 0 ? weight * demand : null;
+      return weight > 0 ? round(weight * demand) : null;
     }
     const s = split(subrecipeId);
     if (!s) return null;
     const td = totalDemand(subrecipeId);
-    return td > 0 ? s.today * (demand / td) : 0;
+    return td > 0 ? round(s.today * (demand / td)) : 0;
   }
 
   // Grams for one specific serving row, splitting the row's total grams
@@ -531,6 +565,16 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                   if (d > 0) counts.set(d, (counts.get(d) ?? 0) + 1);
                 }
                 const parts = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+                if (isOpen(t.subrecipeId)) {
+                  const sizes = parts.map(p => p[0]);
+                  return (
+                    <div key={t.subrecipeId} style={{ fontSize: 13, color: C.primary }}>
+                      <strong>{t.name}:</strong>{" "}
+                      {sizes.length === 0 ? "—" : <>weighed box by box{sizes.length > 1 ? ` (${sizes[0]} to ${sizes[sizes.length - 1]} servings)` : ` (${sizes[0]} serving each)`}</>}
+                      <span style={{ color: C.muted }}> = {r2(totalDemand(t.subrecipeId))} servings · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
+                    </div>
+                  );
+                }
                 return (
                   <div key={t.subrecipeId} style={{ fontSize: 13, color: C.primary }}>
                     <strong>{t.name}:</strong>{" "}
@@ -549,6 +593,45 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                 ✓ Done {doneCount} / {included.length}
               </div>
             </div>
+
+            {/* Open-amount main item: every box weighed, small → large. */}
+            {mainOpen && (() => {
+              const sid = targets[0].subrecipeId;
+              if (weighListHidden) {
+                return (
+                  <button onClick={() => toggleWeighList(false)} style={{ background: "none", border: "none", padding: 0, margin: "0 0 8px", color: C.tealDark, fontSize: 12.5, textDecoration: "underline", cursor: "pointer" }}>
+                    Show weigh list
+                  </button>
+                );
+              }
+              const list = included.filter(r => rowDemand(r, sid) > 0)
+                .sort((a, b) => rowDemand(a, sid) - rowDemand(b, sid) || a.name.localeCompare(b.name));
+              const anyGrams = list.some(r => gramsFor(r, sid) != null);
+              return (
+                <div style={{ background: C.offWhite, borderRadius: 10, padding: "8px 12px", margin: "0 0 8px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+                    <strong style={{ fontSize: 13, color: C.primary }}>Weigh list, small to large</strong>
+                    <button onClick={() => toggleWeighList(true)} aria-label="Hide weigh list" style={{ background: "none", border: "none", color: C.muted, fontSize: 16, lineHeight: 1, cursor: "pointer" }}>✕</button>
+                  </div>
+                  {!anyGrams && <p style={{ margin: "0 0 6px", fontSize: 12, color: C.muted }}>Enter the weight above to see grams per box.</p>}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {list.map(r => {
+                      const g = gramsFor(r, sid);
+                      const isDone = done.has(doneKeyOf(r));
+                      return (
+                        <button key={r.key} onClick={() => toggleDone(r)} style={{
+                          padding: "3px 9px", borderRadius: 12, fontSize: 12.5, cursor: "pointer",
+                          background: isDone ? "#e7f4ea" : C.white, color: C.primary, border: `1px solid ${isDone ? "#9bc9a8" : C.border}`,
+                          textDecoration: isDone ? "line-through" : "none", opacity: isDone ? 0.7 : 1,
+                        }}>
+                          <strong>{g != null ? `${g} g` : `×${r2(rowDemand(r, sid))}`}</strong> · {r.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Filters */}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
