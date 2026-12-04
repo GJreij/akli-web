@@ -395,7 +395,7 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                   <p style={{ margin: "0 0 4px", fontSize: 12.5, fontWeight: 600, color: C.primary }}>{t.name}</p>
                   {summary && summary.summary.ingredients.length > 0 && (
                     <p style={{ margin: "0 0 8px", fontSize: 11, color: C.muted }}>
-                      Before cooking, batch of {summary.summary.total_subrecipe_servings_for_batch} servings — {summary.summary.ingredients.map(i => `${i.name}: ${i.total_servings_equivalent} ${i.unit ?? ""}`).join(" · ")}
+                      Before cooking, batch of {summary.summary.total_subrecipe_servings_for_batch} servings — {summary.summary.ingredients.map(i => `${i.name}: ${Math.round(i.total_servings_equivalent * 10) / 10} ${i.unit ?? ""}`).join(" · ")}
                     </p>
                   )}
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -543,29 +543,29 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
             {/* Filters */}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
               <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name"
-                style={{ padding: "7px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: 150 }} />
+                style={{ padding: "7px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: 150, flex: "0 0 auto" }} />
               <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)}
-                style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13 }}>
+                style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: "auto", flex: "0 0 auto" }}>
                 <option value="name">Sort: name</option>
                 <option value="qty">Sort: quantity</option>
                 <option value="meal">Sort: recipe</option>
               </select>
               {mealOptions.length > 1 && (
                 <select value={mealFilter ?? ""} onChange={e => setMealFilter(e.target.value || null)}
-                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, maxWidth: 240 }}>
+                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, maxWidth: 240, width: "auto", flex: "0 0 auto" }}>
                   <option value="">All recipes</option>
                   {mealOptions.map(m => <option key={m} value={m}>{m}</option>)}
                 </select>
               )}
               {qtyOptions.length > 1 && (
                 <select value={qtyFilter ?? ""} onChange={e => setQtyFilter(e.target.value === "" ? null : Number(e.target.value))}
-                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13 }}>
+                  style={{ padding: "7px 8px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: "auto", flex: "0 0 auto" }}>
                   <option value="">All quantities</option>
                   {qtyOptions.map(q => <option key={q} value={q}>{q} serving</option>)}
                 </select>
               )}
               <label style={{ fontSize: 13, color: C.muted, display: "flex", alignItems: "center", gap: 4 }}>
-                <input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} /> Hide done
+                <input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} style={{ width: "auto" }} /> Hide done
               </label>
               {(query || mealFilter || qtyFilter != null) && (
                 <button onClick={() => { setQuery(""); setMealFilter(null); setQtyFilter(null); }}

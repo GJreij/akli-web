@@ -37,7 +37,7 @@ export default function MenuExplainer() {
   }
 
   const points: [string, string, string][] = [
-    ["🗓️", "Every day or some days", "Some dishes are cooked every day of the week. Others are cooked only on certain days, so they have a tag like “Only Mon & Tue”. Cooking them in bigger batches keeps them fresher."],
+    ["🗓️", "Every day or some days", "Some dishes are cooked every day of the week. Others are cooked only on certain days, so they have a tag like “Thu & Fri only”. Cooking them in bigger batches keeps them fresher."],
     ["✨", "Your plan picks for you", "When you order, we build each day from the dishes cooked on that day, matched to your goals and tastes. You don't have to choose anything."],
     ["🔁", "Want something else?", "Tap Swap on any meal. You'll see every dish cooked that day. Greyed-out dishes are cooked on other days. Pick one of those days to get them."],
     ["👨‍🍳", "Chef's pick", "The dish most people chose for that day. A safe bet if you can't decide."],
