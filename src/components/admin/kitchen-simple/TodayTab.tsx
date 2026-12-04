@@ -81,7 +81,7 @@ function TaskRow({ t, cookDate, pinned, onPin }: { t: Task; cookDate: string; pi
 const potTotal = (i: PlanItem) => r2(i.have + (i.cook > 0 ? cookedAmount(i) : 0));
 
 // What's open in the working window for one dish.
-function ItemDetail({ t, cookDate, equipment }: { t: Extract<Task, { kind: "item" }>; cookDate: string; equipment: Equipment[] }) {
+function ItemDetail({ t, cookDate, equipment, allRows }: { t: Extract<Task, { kind: "item" }>; cookDate: string; equipment: Equipment[]; allRows: PlanRow[] }) {
   const { run, err } = useRun();
   const { row, item } = t;
   const sid = item.subrecipe_id;
@@ -93,10 +93,34 @@ function ItemDetail({ t, cookDate, equipment }: { t: Extract<Task, { kind: "item
   const aside = r2(total - item.need);
   const potServings = item.cook > 0 ? cooked : item.have;
   const ingredients = [...row.ingredients_per_serving].sort((a, b) => a.name.localeCompare(b.name));
+  // Other parts of the same recipe (they share its meal ids), e.g. a
+  // sandwich's bread and filling: they can be portioned in one go.
+  const siblings = useMemo(() => {
+    const mine = new Set(Object.values(row.mpdr_ids_by_date).flat());
+    if (mine.size === 0) return [];
+    return allRows
+      .filter(r => r.subrecipe_id !== row.subrecipe_id && Object.values(r.mpdr_ids_by_date).some(ids => ids.some(id => mine.has(id))))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [allRows, row.subrecipe_id, row.mpdr_ids_by_date]);
+  const [together, setTogether] = useState<number[]>([]);
+  const togetherRows = siblings.filter(r => together.includes(r.subrecipe_id));
   // Stable, or the portioning window reloads on every render.
   const targets = useMemo(
-    () => [{ subrecipeId: row.subrecipe_id, name: row.name, mpdrIds: row.mpdr_ids }],
-    [row.subrecipe_id, row.name, row.mpdr_ids],
+    () => {
+      // Added parts only for this recipe's boxes (chicken breast may also
+      // go into other dishes, which aren't portioned here).
+      const mine = new Set(Object.values(row.mpdr_ids_by_date).flat());
+      const only = (ids: number[]) => ids.filter(id => mine.has(id));
+      return [
+        { subrecipeId: row.subrecipe_id, name: row.name, mpdrIds: row.mpdr_ids, mpdrIdsByDate: row.mpdr_ids_by_date },
+        ...togetherRows.map(r => ({
+          subrecipeId: r.subrecipe_id, name: r.name, mpdrIds: only(r.mpdr_ids),
+          mpdrIdsByDate: Object.fromEntries(Object.entries(r.mpdr_ids_by_date).map(([d, ids]) => [d, only(ids)])),
+        })),
+      ];
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [row, together.join(","), siblings],
   );
   // Days this dish can be portioned for: today first, then later days with orders.
   const days = useMemo(() => Object.keys(row.by_date).sort()
@@ -153,6 +177,24 @@ function ItemDetail({ t, cookDate, equipment }: { t: Extract<Task, { kind: "item
           ? <span style={{ fontSize: 13.5, color: "#1f6f50", fontWeight: 700 }}>✓ Portioned · <button onClick={() => run(() => setItemPortioned(cookDate, sid, false), portionPatch(sid, false, item.need))} style={linkBtn}>undo</button></span>
           : <button onClick={() => run(() => setItemPortioned(cookDate, sid, true, item.need), portionPatch(sid, true, item.need))} style={linkBtn}>Portioned by eye ✓</button>)}
       </div>
+      {siblings.length > 0 && days.length > 0 && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <span style={{ fontSize: 12.5, color: C.muted, fontWeight: 600 }}>Portion together with (same recipe):</span>
+          {siblings.map(r => {
+            const on = together.includes(r.subrecipe_id);
+            return (
+              <button key={r.subrecipe_id}
+                onClick={() => setTogether(p => on ? p.filter(x => x !== r.subrecipe_id) : [...p, r.subrecipe_id])}
+                style={{
+                  minHeight: 36, padding: "0 12px", borderRadius: 18, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                  background: on ? C.primary : C.white, color: on ? C.white : C.primary, border: `1.5px solid ${on ? C.primary : C.border}`,
+                }}>
+                {on ? "✓ " : "+ "}{r.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {diff && !item.done_at && (
         <form onSubmit={e => {
           e.preventDefault();
@@ -201,7 +243,15 @@ function ItemDetail({ t, cookDate, equipment }: { t: Extract<Task, { kind: "item
           onSaved={({ complete, dates }) => {
             // Ticks today's "Portion" only once all of today's boxes are done
             // (not while someone is still left out for their own pot).
-            if (complete && dates.includes(cookDate)) void run(() => setItemPortioned(cookDate, sid, true, item.need), portionPatch(sid, true, item.need));
+            if (complete && dates.includes(cookDate)) {
+              void run(() => setItemPortioned(cookDate, sid, true, item.need), portionPatch(sid, true, item.need));
+              // Parts portioned along with it are done for today too, unless
+              // they also go into other dishes still to portion.
+              const mine = new Set(row.mpdr_ids);
+              for (const r of togetherRows) {
+                if (r.need > 0 && r.mpdr_ids.every(id => mine.has(id))) void run(() => setItemPortioned(cookDate, r.subrecipe_id, true, r.need), portionPatch(r.subrecipe_id, true, r.need));
+              }
+            }
           }}
         />
       )}
@@ -224,9 +274,9 @@ function StepDetail({ t }: { t: Extract<Task, { kind: "step" }> }) {
 }
 
 // Fixed at the bottom of the screen: the dishes I'm on right now.
-function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, cookDate, equipment }: {
+function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, cookDate, equipment, rows }: {
   tasks: Map<string, Task>; pins: string[]; active: string | null; setActive: (k: string) => void; unpin: (k: string) => void;
-  open: boolean; setOpen: (v: boolean) => void; cookDate: string; equipment: Equipment[];
+  open: boolean; setOpen: (v: boolean) => void; cookDate: string; equipment: Equipment[]; rows: PlanRow[];
 }) {
   const shown = pins.map(k => tasks.get(k)).filter((t): t is Task => !!t);
   const current = (active && tasks.get(active)) || shown[0];
@@ -268,7 +318,7 @@ function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, c
               <span style={{ fontFamily: "'Playfair Display', serif", fontSize: 21, color: C.primary }}>{current.name}</span>
             </div>
             {current.kind === "item"
-              ? <ItemDetail key={current.key} t={current} cookDate={cookDate} equipment={equipment} />
+              ? <ItemDetail key={current.key} t={current} cookDate={cookDate} equipment={equipment} allRows={rows} />
               : <StepDetail key={current.key} t={current} />}
           </div>
         )}
@@ -452,7 +502,7 @@ export default function TodayTab({ cookDate, rows, items, steps, equipment, onPl
       )}
 
       <WorkingWindow tasks={byKey} pins={pins} active={active} setActive={setActive} unpin={unpin}
-        open={open} setOpen={setOpen} cookDate={cookDate} equipment={equipment} />
+        open={open} setOpen={setOpen} cookDate={cookDate} equipment={equipment} rows={rows} />
     </div>
   );
 }

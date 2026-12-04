@@ -18,6 +18,9 @@ export interface PortionTarget {
   // Kitchen Day: the kitchen_batch this subrecipe's portions come from
   // (overrides the panel-wide batchId).
   batchId?: number;
+  // Kitchen: this subrecipe's meals per delivery day, so the day choices
+  // also apply when several subrecipes are portioned together.
+  mpdrIdsByDate?: Record<string, number[]>;
 }
 
 function displayName(client: PortioningSummary["clients"][number]["client"]) {
@@ -41,6 +44,8 @@ const fmtG = (g: number) => `${Math.round(g).toLocaleString("en-US")} g`;
 export interface PortionDay { date: string; label: string; mpdrIds: number[]; servings: number }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+// On a card, "Chicken Mango Salad — Dressing" → "Dressing".
+const shortName = (n: string) => (n.includes(" — ") ? n.split(" — ").pop()! : n).slice(0, 16);
 
 export default function PortioningPanel({ targets: baseTargets, onClose, onSaved, batchId, potServings, pots, onAddPot, notes, days }: {
   targets: PortionTarget[];
@@ -63,11 +68,14 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
   onAddPot?: (name: string, weightG: number) => Promise<PotWeight>;
 }) {
   const [picked, setPicked] = useState<string[]>(() => (days?.length ? [days[0].date] : []));
-  // With day choices, the single target's meals are the picked days' meals.
+  // With day choices, each target's meals are the picked days' meals.
   const targets = useMemo(() => {
-    if (!days?.length || baseTargets.length !== 1) return baseTargets;
-    const ids = days.filter(d => picked.includes(d.date)).flatMap(d => d.mpdrIds);
-    return [{ ...baseTargets[0], mpdrIds: ids }];
+    if (!days?.length) return baseTargets;
+    return baseTargets.map((t, i) => {
+      if (t.mpdrIdsByDate) return { ...t, mpdrIds: picked.flatMap(d => t.mpdrIdsByDate![d] ?? []) };
+      if (i === 0 && baseTargets.length === 1) return { ...t, mpdrIds: days.filter(d => picked.includes(d.date)).flatMap(d => d.mpdrIds) };
+      return t;
+    });
   }, [baseTargets, days, picked]);
   // Rows (client · day · meal) left out of this pot, e.g. a "no garlic"
   // cooked in its own pot. They're not counted and not saved.
@@ -196,7 +204,9 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
       return n;
     });
   }
-  const rowServings = (row: RowInfo) => r2(targets.reduce((s, t) => s + (row.perTarget[t.subrecipeId] ?? []).reduce((a, e) => a + e.demand, 0), 0));
+  // Box size = the first (main) item's servings; adding parts together
+  // (base + dressing + chicken) gives a number that means nothing.
+  const rowServings = (row: RowInfo) => r2((row.perTarget[targets[0]?.subrecipeId] ?? []).reduce((a, e) => a + e.demand, 0));
   const mealOptions = [...new Set(rows.map(r => r.mealLabel ?? "—"))].sort();
   const qtyOptions = [...new Set(rows.map(rowServings))].sort((a, b) => a - b);
   const visibleRows = rows
@@ -525,10 +535,10 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                   <div key={t.subrecipeId} style={{ fontSize: 13, color: C.primary }}>
                     <strong>{t.name}:</strong>{" "}
                     {parts.length === 0 ? "—" : parts.map(([size, n]) => (
-                      <button key={size} onClick={() => setQtyFilter(q => q === size ? null : size)} style={{
-                        margin: "0 4px 2px 0", padding: "2px 9px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: "pointer",
-                        background: qtyFilter === size && targets.length === 1 ? C.primary : C.white,
-                        color: qtyFilter === size && targets.length === 1 ? C.white : C.primary, border: `1px solid ${C.border}`,
+                      <button key={size} disabled={t !== targets[0]} onClick={() => setQtyFilter(q => q === size ? null : size)} style={{
+                        margin: "0 4px 2px 0", padding: "2px 9px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: t === targets[0] ? "pointer" : "default",
+                        background: qtyFilter === size && t === targets[0] ? C.primary : C.white,
+                        color: qtyFilter === size && t === targets[0] ? C.white : C.primary, border: `1px solid ${C.border}`,
                       }}>{size} serving × {n}</button>
                     ))}
                     <span style={{ color: C.muted }}> = {r2(totalDemand(t.subrecipeId))} servings · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
@@ -605,7 +615,7 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                       const showSaved = grams == null && savedGrams != null;
                       return (
                         <div key={t.subrecipeId} style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 13 }}>
-                          <span style={{ color: C.muted }}>{targets.length > 1 ? `${t.name.slice(0, 14)} ` : ""}×{r2(rowDemand(row, t.subrecipeId))}</span>
+                          <span style={{ color: C.muted }}>{targets.length > 1 ? `${shortName(t.name)} ` : ""}×{r2(rowDemand(row, t.subrecipeId))}</span>
                           <strong style={{ fontSize: 15, color: showSaved ? C.muted : C.tealDark }}>
                             {isOut ? "out" : grams != null ? `${Math.round(grams)} g` : showSaved ? `${Math.round(savedGrams)} g` : ""}
                           </strong>
