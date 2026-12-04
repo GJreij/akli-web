@@ -8,10 +8,13 @@ const C = { primary: COLORS.primary, tealDark: COLORS.tealDark, white: COLORS.wh
 
 const IMG = "https://rjaypqibeymfopncjxkz.supabase.co/storage/v1/render/image/public/recipePicturesBucket/recipe_picture/";
 // Different dishes from the landing page, so people coming from it see new food.
+// Width AND height are required: with a width alone Supabase's image service
+// crops a full-height strip out of the middle of the (square) photo.
+const Q = "width=480&height=360&resize=cover&quality=80&format=webp";
 const DISHES = [
-  { src: `${IMG}1769529205942000.png?width=240&quality=70&format=webp`, alt: "Kafta with potatoes in tomato sauce" },
-  { src: `${IMG}1768681481899000.png?width=240&quality=70&format=webp`, alt: "Chicken pesto pasta" },
-  { src: `${IMG}1772793630535000.png?width=240&quality=70&format=webp`, alt: "Steak with mashed potatoes" },
+  { src: `${IMG}1768681481899000.png?${Q}`, alt: "Chicken pesto pasta" },
+  { src: `${IMG}1781538538629000.png?${Q}`, alt: "Grilled chicken and vegetables bowl" },
+  { src: `${IMG}1772793630535000.png?${Q}`, alt: "Steak with mashed potatoes" },
 ];
 
 /**
@@ -26,7 +29,7 @@ export default function PriceFirstStrip() {
       <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
         {DISHES.map(d => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={d.alt} src={d.src} alt={d.alt} style={{ flex: 1, minWidth: 0, width: "33%", height: 62, objectFit: "cover", borderRadius: 9, background: C.offWhite }} />
+          <img key={d.alt} src={d.src} alt={d.alt} style={{ flex: "1 1 0", minWidth: 0, maxWidth: 160, aspectRatio: "4 / 3", objectFit: "cover", borderRadius: 10, background: C.offWhite }} />
         ))}
       </div>
       <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.primary }}>Meals cooked to your macros, delivered daily</p>
