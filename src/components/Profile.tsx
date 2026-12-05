@@ -488,6 +488,10 @@ function DietSection({ userId, profile, macroHistory, onWizardSaved, onDiaryTarg
       <button onClick={() => setWizardOpen(true)} className="btn-primary" style={{ width: "100%", marginBottom: history.length > 0 ? 16 : 0 }}>
         Update my diet
       </button>
+      <p style={{ fontSize: 11.5, color: C.muted, margin: history.length > 0 ? "-6px 0 16px" : "10px 0 0", textAlign: "center" }}>
+        Targets are estimates, not medical advice.{" "}
+        <a href="/sources" style={{ color: C.muted, textDecoration: "underline" }}>See our sources</a>
+      </p>
 
       {history.length > 0 && (
         <div>
@@ -783,7 +787,11 @@ export default function Profile({ userId, profile, macroHistory, addresses, wall
           <DeleteAccount />
         </Section>
 
-        <button onClick={signOut} style={{ display: "block", margin: "20px auto 0", background: "none", border: "none", fontSize: 13, color: C.light, cursor: "pointer", textDecoration: "underline" }}>
+        <a href="/sources" style={{ display: "block", textAlign: "center", marginTop: 20, fontSize: 13, color: C.muted, textDecoration: "underline" }}>
+          Health &amp; nutrition sources
+        </a>
+
+        <button onClick={signOut} style={{ display: "block", margin: "12px auto 0", background: "none", border: "none", fontSize: 13, color: C.light, cursor: "pointer", textDecoration: "underline" }}>
           Sign out
         </button>
       </div>

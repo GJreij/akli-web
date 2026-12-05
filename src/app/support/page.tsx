@@ -29,7 +29,7 @@ export default function SupportPage() {
 
       <Section title="More">
         <P>
-          <Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms of Use</Link>
+          <Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms of Use</Link> · <Link href="/sources">Health sources</Link>
         </P>
       </Section>
     </LegalPage>

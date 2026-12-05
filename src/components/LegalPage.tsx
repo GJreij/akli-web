@@ -35,6 +35,7 @@ export default function LegalPage({ title, updated, children }: { title: string;
           <nav style={{ display: "flex", gap: 18, fontSize: 13 }}>
             <Link href="/privacy" style={{ color: C.cream, textDecoration: "none" }}>Privacy</Link>
             <Link href="/terms" style={{ color: C.cream, textDecoration: "none" }}>Terms</Link>
+            <Link href="/sources" style={{ color: C.cream, textDecoration: "none" }}>Sources</Link>
           </nav>
         </div>
       </header>

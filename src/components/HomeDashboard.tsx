@@ -473,6 +473,9 @@ export default function HomeDashboard({
                   <span style={{ fontSize: 12.5, fontWeight: 600, color }}>{val}g</span>
                 </div>
               ))}
+              <a href="/sources" style={{ display: "inline-block", marginTop: 4, fontSize: 11, color: "rgba(255,255,255,0.55)", textDecoration: "underline" }}>
+                Estimates, not medical advice · Sources
+              </a>
             </div>
           </div>
         ) : (

@@ -30,7 +30,8 @@ export default function TermsPage() {
         <P>
           Your plan is generated from the details you give us. Calorie and macro targets are estimates to help you plan your
           eating; they are not medical advice. If you have a medical condition, are pregnant, or follow a medical diet, talk to
-          your doctor or dietitian first.
+          your doctor or dietitian first.{" "}
+          The research behind our estimates is listed on our <Link href="/sources">health &amp; nutrition sources</Link> page.
         </P>
         <P>
           We show the main allergens found in each recipe and warn you about the allergens you declare. Our kitchen handles

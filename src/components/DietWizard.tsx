@@ -542,7 +542,8 @@ export default function DietWizard({ userId, currentMacro, profile, onClose, onS
 
             {path === FULL_PATH && (
               <p style={{ fontSize: 10.5, color: C.light, textAlign: "center", margin: "6px 0 2px" }}>
-                Estimated using the Mifflin-St Jeor equation
+                Estimated using the Mifflin-St Jeor equation ·{" "}
+                    <a href="/sources" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>Sources</a>
               </p>
             )}
             {finetuneNote && <p style={{ fontSize: 11.5, color: C.sand, textAlign: "center", margin: "4px 0 2px" }}>{finetuneNote}</p>}
