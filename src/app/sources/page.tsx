@@ -87,8 +87,10 @@ export default function SourcesPage() {
 
       <Section title="Protein, carbs and fat">
         <P>
-          Protein is set at 1.6 to 2.0 g per kg of body weight depending on the diet you choose, fat at 0.5 to 1.0 g per kg, and
-          carbs fill the rest of your calories. When you enter calories yourself, we split them by percentage instead.
+          Protein is set at 1.6 to 2.0 g per kg of body weight depending on the diet you choose, fat at 0.65 to 1.0 g per kg, and
+          carbs fill the rest of your calories. Fat never goes below 20% of your calories. When you enter calories yourself, we split them by percentage, and those
+          splits stay within the ranges the Institute of Medicine recommends for adults: 10–35% of calories from protein, 20–35%
+          from fat and 45–65% from carbs.
         </P>
         <Ul>
           <li>

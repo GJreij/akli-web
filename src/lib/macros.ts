@@ -13,6 +13,7 @@ export const KCAL_FLOOR = 900, KCAL_CEIL = 4000, KCAL_STEP = 50;
 // byWeight from ever zeroing out carbs when protein+fat already consume the
 // whole kcal budget (was previously Math.max(0, ...)).
 const CARB_FLOOR_G_PER_KG = 0.75;
+const FAT_FLOOR_PCT = 0.20;
 
 export const DIET_OPTIONS: {
   id: DietType; label: string; emoji: string;
@@ -21,12 +22,12 @@ export const DIET_OPTIONS: {
 }[] = [
   { id: "high-protein", label: "High Protein", emoji: "💪", split: { p: 28, c: 47, f: 25 }, forWho: "Active people or anyone who gets hungry fast." },
   { id: "balanced",     label: "Balanced",     emoji: "⚖️", split: { p: 22, c: 46, f: 32 }, forWho: "Everyday health and maintenance." },
-  { id: "low-fat",      label: "Low Fat",      emoji: "🥗", split: { p: 25, c: 59, f: 16 }, forWho: "Light meals, calorie-conscious eating." },
+  { id: "low-fat",      label: "Low Fat",      emoji: "🥗", split: { p: 25, c: 55, f: 20 }, forWho: "Light meals, calorie-conscious eating." },
 ];
 
 const PER_KG: Record<DietType, { pk: number; fk: number }> = {
   "high-protein": { pk: 2.0, fk: 0.8 },
-  "low-fat":      { pk: 1.8, fk: 0.5 },
+  "low-fat":      { pk: 1.8, fk: 0.65 }, // ~20% of kcal at 70kg/2000 kcal: the floor of the IOM fat range (20–35%)
   "balanced":     { pk: 1.6, fk: 1.0 },
 };
 
@@ -54,7 +55,9 @@ export function ageFromDob(dob: string): number {
 export function byWeight(kcal: number, weight: number, diet: DietType) {
   const { pk, fk } = PER_KG[diet];
   let p = weight * pk;
-  let f = weight * fk;
+  // Never below 20% of kcal from fat (the floor of the IOM range, cited on /sources),
+  // whatever the diet: a light person on a high kcal target would otherwise dip under it.
+  let f = Math.max(weight * fk, kcal * FAT_FLOOR_PCT / 9);
   const carbFloorG = weight * CARB_FLOOR_G_PER_KG;
   const maxPFKcal = kcal - carbFloorG * 4;
   const pfKcal = p * 4 + f * 9;
