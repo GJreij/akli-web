@@ -122,6 +122,18 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
     return () => { cancelled = true; };
   }, [stepIds]);
   const isOpen = (subrecipeId: number) => steps[subrecipeId] === 0;
+  // Cup items (0 < serving_step < 1, e.g. sauces at 0.5): the batch is split
+  // into equal cups of one step each and every box gets a whole number of
+  // cups, so nothing is weighed per person.
+  const cupStep = (subrecipeId: number) => {
+    const s = steps[subrecipeId];
+    return s != null && s > 0 && s < 1 ? s : null;
+  };
+  const cupsOf = (subrecipeId: number, servings: number) => {
+    const s = cupStep(subrecipeId);
+    return s ? r2(servings / s) : null;
+  };
+  const fmtCups = (n: number) => `${n} cup${n === 1 ? "" : "s"}`;
   const [weighListHidden, setWeighListHidden] = useState(() => {
     if (typeof window === "undefined") return false;
     try { return localStorage.getItem(WEIGH_LIST_KEY) === "1"; } catch { return false; }
@@ -583,9 +595,13 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                         margin: "0 4px 2px 0", padding: "2px 9px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: t === targets[0] ? "pointer" : "default",
                         background: qtyFilter === size && t === targets[0] ? C.primary : C.white,
                         color: qtyFilter === size && t === targets[0] ? C.white : C.primary, border: `1px solid ${C.border}`,
-                      }}>{size} serving × {n}</button>
+                      }}>{cupStep(t.subrecipeId) ? fmtCups(cupsOf(t.subrecipeId, size)!) : `${size} serving`} × {n}</button>
                     ))}
-                    <span style={{ color: C.muted }}> = {r2(totalDemand(t.subrecipeId))} servings · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
+                    {cupStep(t.subrecipeId) ? (
+                      <span style={{ color: C.muted }}> = <strong style={{ color: C.primary }}>split the batch into {fmtCups(r2(included.reduce((a, r) => a + (cupsOf(t.subrecipeId, rowDemand(r, t.subrecipeId)) ?? 0), 0)))}</strong> ({r2(totalDemand(t.subrecipeId))} servings) · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
+                    ) : (
+                      <span style={{ color: C.muted }}> = {r2(totalDemand(t.subrecipeId))} servings · {included.filter(r => rowDemand(r, t.subrecipeId) > 0).length} boxes</span>
+                    )}
                   </div>
                 );
               })}
@@ -698,7 +714,7 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
                       const showSaved = grams == null && savedGrams != null;
                       return (
                         <div key={t.subrecipeId} style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 13 }}>
-                          <span style={{ color: C.muted }}>{targets.length > 1 ? `${shortName(t.name)} ` : ""}×{r2(rowDemand(row, t.subrecipeId))}</span>
+                          <span style={{ color: C.muted }}>{targets.length > 1 ? `${shortName(t.name)} ` : ""}{cupStep(t.subrecipeId) ? fmtCups(cupsOf(t.subrecipeId, rowDemand(row, t.subrecipeId))!) : `×${r2(rowDemand(row, t.subrecipeId))}`}</span>
                           <strong style={{ fontSize: 15, color: showSaved ? C.muted : C.tealDark }}>
                             {isOut ? "out" : grams != null ? `${Math.round(grams)} g` : showSaved ? `${Math.round(savedGrams)} g` : ""}
                           </strong>

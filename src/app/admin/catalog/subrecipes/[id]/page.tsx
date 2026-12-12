@@ -86,9 +86,10 @@ export default async function SubrecipeDetailPage({ params }: { params: Promise<
               <label style={labelStyle}>Servings in a plan
                 <select key={stepValue} name="serving_step" defaultValue={stepValue} style={inputStyle}>
                   <option value="">Standard (as before: halves and quarters allowed)</option>
+                  <option value="0.5">Half-serving cups (0.5, 1, 1.5… — batch split into equal cups)</option>
                   <option value="1">Whole servings only (1, 2, 3…)</option>
                   <option value="0">Open amount (any amount from 0.5, portioned by weight)</option>
-                  {stepValue !== "" && stepValue !== "1" && stepValue !== "0" && (
+                  {stepValue !== "" && stepValue !== "1" && stepValue !== "0" && stepValue !== "0.5" && (
                     <option value={stepValue}>Steps of {stepValue}</option>
                   )}
                 </select>

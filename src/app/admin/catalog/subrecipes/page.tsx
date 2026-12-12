@@ -11,6 +11,7 @@ function stepLabel(step: number | null | undefined) {
   if (step == null) return "Standard";
   if (step === 0) return "Open";
   if (step === 1) return "Whole";
+  if (step === 0.5) return "Half cups";
   return `Steps of ${step}`;
 }
 
@@ -22,6 +23,7 @@ export default async function SubrecipesPage({ searchParams }: { searchParams: P
   if (q) query = query.ilike("name", `%${q}%`);
   if (step === "standard") query = query.is("serving_step", null);
   else if (step === "whole") query = query.eq("serving_step", 1);
+  else if (step === "cups") query = query.eq("serving_step", 0.5);
   else if (step === "open") query = query.eq("serving_step", 0);
   const { data } = await query;
   const subrecipes = (data ?? []) as Subrecipe[];
@@ -38,6 +40,7 @@ export default async function SubrecipesPage({ searchParams }: { searchParams: P
               <option value="">All servings types</option>
               <option value="standard">Standard</option>
               <option value="whole">Whole servings</option>
+              <option value="cups">Half cups</option>
               <option value="open">Open amount</option>
             </select>
             <SubmitButton pendingText="…" style={{ background: C.primary, color: C.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>Filter</SubmitButton>
