@@ -9,6 +9,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { track } from "@/lib/analytics";
 import ProfileAddresses from "@/components/ProfileAddresses";
+import ProfileNotifications from "@/components/ProfileNotifications";
 import DeleteAccount from "@/components/DeleteAccount";
 import DietWizard from "@/components/DietWizard";
 import { COUNTRY_CODES } from "@/lib/theme";
@@ -777,6 +778,10 @@ export default function Profile({ userId, profile, macroHistory, addresses, wall
 
         <Section title="Your diet" subtitle="Current target, history, and updates" defaultOpen>
           <DietSection userId={userId} profile={profile} macroHistory={macroHistoryState} onWizardSaved={handleDietSaved} onDiaryTargetSaved={handleDiaryTargetSaved} />
+        </Section>
+
+        <Section title="Notifications" subtitle="Choose what Akli can notify you about">
+          <ProfileNotifications userId={userId} />
         </Section>
 
         <Section title="Delivery addresses" subtitle="Manage where Akli delivers to you">
