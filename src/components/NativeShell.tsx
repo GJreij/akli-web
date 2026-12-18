@@ -6,6 +6,7 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { createClient } from "@/lib/supabase/client";
+import { track } from "@/lib/analytics";
 
 // Mounted once in the root layout, alongside AnalyticsTracker. No-ops
 // entirely on web — every call in here is gated on isNativePlatform() so
@@ -62,6 +63,8 @@ export default function NativeShell() {
       }
     }
     SplashScreen.hide().catch(() => {});
+
+    logNotificationTap();
 
     // Off until Firebase (google-services.json) and the Apple push key are set
     // up in the native builds: on Android, register() without Firebase crashes
@@ -147,4 +150,21 @@ async function registerPush() {
   if (!granted) return;
 
   await PushNotifications.register();
+}
+
+// Who taps which notification: the sender adds ?push=<push_notification_log id>&k=<kind>
+// to the screen a notification opens (Android only passes that path through to us).
+// Logged as "push_opened" in analytics_event; the push_notification_log row says who
+// it was sent to and when, so opens ÷ sends gives each notification's tap rate.
+// The two values are then taken off the address so a reload doesn't count twice.
+function logNotificationTap() {
+  try {
+    const url = new URL(window.location.href);
+    const logId = url.searchParams.get("push");
+    if (!logId) return;
+    track("push_opened", { log_id: Number(logId) || logId, kind: url.searchParams.get("k"), platform: Capacitor.getPlatform() }, "notification");
+    url.searchParams.delete("push");
+    url.searchParams.delete("k");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  } catch { /* never let analytics break the app */ }
 }
