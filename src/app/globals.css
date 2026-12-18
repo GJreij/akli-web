@@ -14,6 +14,12 @@
 /* Same for the iPhone app (NativeShell adds .is-ios): the page fills the screen,
    so it must keep clear of the notch / Dynamic Island itself. */
 html.is-ios { --sat: env(safe-area-inset-top, 0px); }
+/* Android 15+ app (NativeShell adds .is-android-e2e): Android draws the app
+   under the clock bar. With an up-to-date WebView (140+) Capacitor leaves the
+   page full-screen and env() reports the bar's height, so the green band fills
+   it and the header starts below it. Older WebViews report 0 here (Capacitor
+   pads the page natively instead), so nothing changes for them. */
+html.is-android-e2e { --sat: env(safe-area-inset-top, 0px); }
 body { padding-top: var(--sat); }
 body::before {
   content: "";

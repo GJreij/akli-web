@@ -41,11 +41,25 @@ export default function NativeShell() {
     // (Android only for now: the iPhone's top strip is drawn differently and
     // still needs checking on a Mac, so it keeps the phone's default.)
     if (Capacitor.getPlatform() === "android") {
-      StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-      // Android 14 and older draw the page under the status bar by default,
-      // hiding the top of every screen. (Android 15+ pads for it by itself.)
-      StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: "#063330" }).catch(() => {});
+      const ua = navigator.userAgent;
+      const androidMajor = Number(ua.match(/Android (\d+)/)?.[1] ?? 0);
+      const webViewMajor = Number(ua.match(/Chrome\/(\d+)/)?.[1] ?? 0);
+      if (androidMajor >= 15) {
+        // Android 15+ ignores the status bar colour below and always draws the
+        // app edge to edge. Two cases (see Capacitor's SystemBars plugin):
+        // - WebView 140+: the page fills the screen; globals.css puts the green
+        //   band under the clock (.is-android-e2e), so the clock text is light.
+        // - Older WebView: Capacitor pads the page below the bar natively, and
+        //   the bar shows the app window's light background, so the clock text
+        //   must be dark or it is white on white.
+        document.documentElement.classList.add("is-android-e2e");
+        StatusBar.setStyle({ style: webViewMajor >= 140 ? Style.Dark : Style.Light }).catch(() => {});
+      } else {
+        // Android 14 and older: keep the page below a deep-green bar with light text.
+        StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
+        StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+        StatusBar.setBackgroundColor({ color: "#063330" }).catch(() => {});
+      }
     }
     SplashScreen.hide().catch(() => {});
 
