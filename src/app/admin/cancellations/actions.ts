@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/requireAdmin";
+import { notifyCustomer } from "@/lib/notifyCustomer";
 
 const FLASK_URL = process.env.NEXT_PUBLIC_FLASK_URL ?? "https://aklilebapp-72376dbe3cc8.herokuapp.com";
 const INTERNAL_ADMIN_SECRET = process.env.INTERNAL_ADMIN_SECRET ?? "";
@@ -71,6 +72,12 @@ export async function approveAsWalletCredit(cancellationRequestId: number, userI
   }
 
   const result = await finalizeInFlask(cancellationRequestId, "approved_wallet", adminId, note);
+  await notifyCustomer({
+    userIds: [userId], kind: "wallet_updated", ref: cancellationRequestId, group: "orders",
+    title: "Credit added to your wallet",
+    body: "Your cancelled day was credited to your Akli wallet.",
+    path: "/profile",
+  });
   revalidatePath("/admin/cancellations");
   return (result?.discount_correction ?? null) as DiscountCorrection;
 }

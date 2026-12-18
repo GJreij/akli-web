@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/requireAdmin";
+import { notifyCustomer } from "@/lib/notifyCustomer";
 
 export async function approveWalletTopup(requestId: number, userId: string, amount: number, note: string) {
   if (amount <= 0) throw new Error("Credit amount must be positive");
@@ -42,6 +43,10 @@ export async function approveWalletTopup(requestId: number, userId: string, amou
     .eq("id", requestId);
   if (updateErr) throw new Error(updateErr.message);
 
+  await notifyCustomer({
+    userIds: [userId], kind: "topup_confirmed", ref: requestId, group: "orders",
+    title: "Top-up confirmed", body: "Your wallet is ready to use.", path: "/profile",
+  });
   revalidatePath("/admin/wallet-topups");
 }
 
@@ -49,7 +54,7 @@ export async function rejectWalletTopup(requestId: number, note: string) {
   if (!note.trim()) throw new Error("A reason is required to reject a request");
   const { supabase, adminId } = await requireAdmin();
 
-  const { error } = await (supabase as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { data: rejected, error } = await (supabase as any) // eslint-disable-line @typescript-eslint/no-explicit-any
     .from("wallet_topup_request")
     .update({
       status: "rejected",
@@ -59,8 +64,18 @@ export async function rejectWalletTopup(requestId: number, note: string) {
       updated_at: new Date().toISOString(),
     })
     .eq("id", requestId)
-    .eq("status", "pending");
+    .eq("status", "pending")
+    .select("user_id");
   if (error) throw new Error(error.message);
 
+  const customer = (rejected as { user_id: string }[] | null)?.[0]?.user_id;
+  if (customer) {
+    await notifyCustomer({
+      userIds: [customer], kind: "topup_rejected", ref: requestId, group: "orders",
+      title: "About your top-up",
+      body: "We couldn't confirm it. Message us on WhatsApp and we'll sort it out.",
+      path: "/profile",
+    });
+  }
   revalidatePath("/admin/wallet-topups");
 }

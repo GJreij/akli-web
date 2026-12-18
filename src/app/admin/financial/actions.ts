@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/requireAdmin";
+import { notifyCustomer, shortDay } from "@/lib/notifyCustomer";
 
 export async function setPaymentStatus(paymentIds: number[], status: "paid" | "pending", mealPlanId?: number | null) {
   if (paymentIds.length === 0) return;
@@ -17,11 +18,42 @@ export async function setPaymentStatus(paymentIds: number[], status: "paid" | "p
   // would create wallet money that doesn't exist yet.
   if (status === "paid" && mealPlanId != null) {
     await creditCheckoutTopupIfFullyPaid(supabase, mealPlanId);
+    await notifyPaymentReceived(supabase, mealPlanId);
   }
 
   // Payment status is also shown on the per-client admin page — revalidate
   // the whole admin section (all routes share the one root admin layout).
   revalidatePath("/admin", "layout");
+}
+
+// "Payment received": Whish / Neo only (cash is paid at the door), once per order,
+// when every payment of the order is paid. Best effort: never blocks the admin.
+async function notifyPaymentReceived(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], mealPlanId: number) {
+  try {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const [{ data: plan }, { data: days }] = await Promise.all([
+      (supabase as any).from("meal_plan").select("user_id").eq("id", mealPlanId).maybeSingle(),
+      (supabase as any).from("meal_plan_day").select("id, date, status").eq("meal_plan_id", mealPlanId),
+    ]);
+    const live = ((days ?? []) as { id: number; date: string; status: string | null }[]).filter(d => d.status !== "cancelled");
+    if (!plan?.user_id || live.length === 0) return;
+    const { data: payments } = await (supabase as any).from("payment").select("status, provider").in("meal_plan_day_id", live.map(d => d.id));
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    const rows = (payments ?? []) as { status: string | null; provider: string | null }[];
+    if (rows.length === 0 || !rows.every(p => p.status === "paid")) return;
+    if (!rows.some(p => p.provider === "whish" || p.provider === "neo")) return;
+    const first = live.map(d => d.date).sort()[0];
+    await notifyCustomer({
+      userIds: [plan.user_id], kind: "payment_received", ref: mealPlanId, group: "orders",
+      title: "Payment received",
+      body: live.length === 1
+        ? `Thanks! Your payment for ${shortDay(first)} is confirmed.`
+        : `Thanks! Your payment for your order starting ${shortDay(first)} is confirmed.`,
+      path: "/orders",
+    });
+  } catch (e) {
+    console.error("[notify] payment_received", e);
+  }
 }
 
 async function creditCheckoutTopupIfFullyPaid(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], mealPlanId: number) {

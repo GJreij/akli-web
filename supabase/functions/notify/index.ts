@@ -34,7 +34,7 @@ type Group = "orders" | "reminders" | "menu" | "food_log";
 const CAPPED: Group[] = ["reminders", "menu", "food_log"];
 const DAILY_CAP = 2;
 // Answers to something the customer just did: sent even in quiet hours.
-const QUIET_EXEMPT_KINDS = new Set(["order_placed", "payment_received", "wallet_updated", "topup_confirmed"]);
+const QUIET_EXEMPT_KINDS = new Set(["order_placed", "payment_received", "wallet_updated", "topup_confirmed", "topup_rejected"]);
 const DEFAULT_PREFS: Record<Group, boolean> = { orders: true, reminders: true, menu: false, food_log: true };
 
 type Note = {
@@ -356,6 +356,10 @@ function samples(userId: string, stamp: string): Note[] {
   const n = (kind: string, group: Group, title: string, body: string, path: string): Note => ({ userId, kind, ref: `test-${stamp}`, group, title, body, path });
   return [
     n("order_placed", "orders", "You're all set", "Your meals for Thu 18 Dec are booked. We'll remind you on delivery day.", "/orders"),
+    n("payment_received", "orders", "Payment received", "Thanks! Your payment for your order starting Thu 18 Dec is confirmed.", "/orders"),
+    n("wallet_updated", "orders", "Credit added to your wallet", "Your cancelled day was credited to your Akli wallet.", "/profile"),
+    n("topup_confirmed", "orders", "Top-up confirmed", "Your wallet is ready to use.", "/profile"),
+    n("topup_rejected", "orders", "About your top-up", "We couldn't confirm it. Message us on WhatsApp and we'll sort it out.", "/profile"),
     n("delivery_reminder", "orders", "Your meals arrive today", "Between 6 and 9 pm. Tap to see your order.", "/orders"),
     n("plan_ends", "reminders", "Your plan ends tomorrow", "Book your next days so your meals keep coming.", "/order/new"),
     n("order_deadline", "reminders", "Still time to order for Thursday", "Order by tonight to get it delivered.", "/order/new"),
