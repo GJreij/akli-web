@@ -1341,7 +1341,7 @@ function PreferencesSection({
         <p style={{ margin: 0, fontSize: 11.5, color: C.light }}>{subtitle}</p>
       </div>
       <button
-        onClick={() => { markTastesTrip(); router.push("/tastes"); }}
+        onClick={() => router.push("/tastes")}
         style={{
           flexShrink: 0, padding: "8px 14px", borderRadius: 20, fontSize: 12.5, fontWeight: 600,
           border: `1px solid ${C.teal}`, background: C.white, color: C.teal, cursor: "pointer",
@@ -1703,56 +1703,52 @@ function AddressPicker({ userId, addresses, selectedId, onSelect, onAdded, onRem
 }
 
 // ─── Draft persistence ─────────────────────────────────────────────────────────
-// Step-1 selections (dates, excluded meals) survive a trip to /tastes and back —
-// without this, navigating away to rate dishes silently wiped the in-progress order.
+// An unfinished order is kept on this phone for 24 hours: the step-1 choices
+// (dates, meals, kcal) and, once generated, the plan itself with any swaps. So a
+// customer who leaves (a trip to /tastes, closing the app, a reminder tapped the
+// next day) comes back to where they stopped. Days that can no longer be ordered
+// are dropped on the way back in. Confirming an order, or "Start over", clears it.
 
-const DRAFT_KEY = "akli-order-draft-v1";
+const DRAFT_KEY = "akli-order-draft-v2";
+const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 type OrderDraft = {
+  userId?: string;
+  savedAt?: number;
   rangeStart: string | null;
   rangeEnd: string | null;
   removed: string[];
   excludedMeals: MealType[];
   mealEatingOut: Record<MealType, boolean>;
   kcalAdjustment: number;
+  plan?: GenerateMealPlanResponse | null;
+  originalPlan?: GenerateMealPlanResponse | null;
 };
 
-function readDraft(): OrderDraft | null {
+function readDraft(userId: string): OrderDraft | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? JSON.parse(raw) as OrderDraft : null;
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as OrderDraft;
+    if (d.userId !== userId || !d.savedAt || Date.now() - d.savedAt > DRAFT_MAX_AGE_MS) return null;
+    return d;
   } catch { return null; }
 }
 
-function writeDraft(draft: OrderDraft) {
+function writeDraft(userId: string, draft: OrderDraft) {
   if (typeof window === "undefined") return;
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ }
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, userId, savedAt: Date.now() }));
+  } catch {
+    // A very long plan may not fit: keep at least the step-1 choices.
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, plan: null, originalPlan: null, userId, savedAt: Date.now() })); } catch { /* storage unavailable */ }
+  }
 }
 
 function clearDraft() {
   if (typeof window === "undefined") return;
-  try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }
-}
-
-// Set right before the deliberate router.push("/tastes") so OrderFlow's unmount
-// effect can tell "left for /tastes, keep the draft" apart from "left the flow
-// some other way (back button, browser back, closing the tab mid-step) — reset
-// it" without prop-drilling a ref into PreferencesSection.
-const KEEP_DRAFT_KEY = "akli-order-draft-keep-v1";
-
-function markTastesTrip() {
-  if (typeof window === "undefined") return;
-  try { sessionStorage.setItem(KEEP_DRAFT_KEY, "1"); } catch { /* storage unavailable */ }
-}
-
-function consumeTastesTripMark(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const kept = sessionStorage.getItem(KEEP_DRAFT_KEY) === "1";
-    sessionStorage.removeItem(KEEP_DRAFT_KEY);
-    return kept;
-  } catch { return false; }
+  try { localStorage.removeItem(DRAFT_KEY); sessionStorage.removeItem("akli-order-draft-v1"); } catch { /* storage unavailable */ }
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
@@ -1885,9 +1881,9 @@ export default function OrderFlow({
   const orderedDaysSet = new Set(orderedDays);
   const cancellationPendingSet = new Set(cancellationPendingDays);
   const closureDaysMap = new Map(closureDays.map(c => [c.date, c.reason]));
-  const [rangeStart, setRangeStart] = useState<string | null>(() => readDraft()?.rangeStart ?? null);
-  const [rangeEnd,   setRangeEnd]   = useState<string | null>(() => readDraft()?.rangeEnd ?? null);
-  const [removed,    setRemoved]    = useState<Set<string>>(() => new Set(readDraft()?.removed ?? []));
+  const [rangeStart, setRangeStart] = useState<string | null>(() => readDraft(userId)?.rangeStart ?? null);
+  const [rangeEnd,   setRangeEnd]   = useState<string | null>(() => readDraft(userId)?.rangeEnd ?? null);
+  const [removed,    setRemoved]    = useState<Set<string>>(() => new Set(readDraft(userId)?.removed ?? []));
 
   const hasAutoScrolled = useRef(false);
 
@@ -1904,10 +1900,10 @@ export default function OrderFlow({
   }
 
   const ALL_MEALS: MealType[] = ["breakfast", "lunch", "snack", "dinner"];
-  const [excludedMeals, setExcludedMeals] = useState<Set<MealType>>(() => new Set(readDraft()?.excludedMeals ?? []));
+  const [excludedMeals, setExcludedMeals] = useState<Set<MealType>>(() => new Set(readDraft(userId)?.excludedMeals ?? []));
   const [mealEatingOut, setMealEatingOut] = useState<Record<MealType, boolean>>(() => ({
     breakfast: false, lunch: false, dinner: false, snack: false,
-    ...readDraft()?.mealEatingOut,
+    ...readDraft(userId)?.mealEatingOut,
   }));
   const [mealTypesOpen, setMealTypesOpen] = useState(false);
   // Advanced planning v2 (beta): "Shape your day". Saved per user in
@@ -1930,7 +1926,7 @@ export default function OrderFlow({
       setShapeSaved(error ? "browser" : "account");
     }, 800);
   }
-  const [kcalAdjustment, setKcalAdjustment] = useState(() => readDraft()?.kcalAdjustment ?? 0);
+  const [kcalAdjustment, setKcalAdjustment] = useState(() => readDraft(userId)?.kcalAdjustment ?? 0);
 
   // Reset manual kcal adjustment whenever eating-out selections change
   const skipNextKcalReset = useRef(true);
@@ -1939,19 +1935,6 @@ export default function OrderFlow({
     setKcalAdjustment(0);
   }, [mealEatingOut]);
 
-  // Persist step-1 selections so a trip to /tastes (or an accidental refresh) doesn't lose them
-  useEffect(() => {
-    writeDraft({ rangeStart, rangeEnd, removed: Array.from(removed), excludedMeals: Array.from(excludedMeals), mealEatingOut, kcalAdjustment });
-  }, [rangeStart, rangeEnd, removed, excludedMeals, mealEatingOut, kcalAdjustment]);
-
-  // Leaving the order flow any other way — the in-app back button, the browser's
-  // native back/forward, a link elsewhere — unmounts this component, which should
-  // reset the draft so returning starts fresh. The /tastes trip is the one
-  // deliberate exception, marked via markTastesTrip() right before that push, so
-  // its round trip still keeps the selection.
-  useEffect(() => {
-    return () => { if (!consumeTastesTripMark()) clearDraft(); };
-  }, []);
 
   // ── Derived kcal target ───────────────────────────────────────────────────────
 
@@ -1981,6 +1964,49 @@ export default function OrderFlow({
   // so it stays reachable throughout review for a plan the user might
   // revisit repeatedly (e.g. a full month).
   const [summaryOpen, setSummaryOpen] = useState(false);
+
+  // Back from an unfinished order (see Draft persistence): reopen the plan it had
+  // reached, minus any day that can no longer be ordered. Runs once, after mount.
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const draftChecked = useRef(false);
+  useEffect(() => {
+    if (draftChecked.current) return;
+    draftChecked.current = true;
+    const d = readDraft(userId);
+    if (!d?.plan) return;
+    const keep = (p: GenerateMealPlanResponse): GenerateMealPlanResponse => ({
+      ...p,
+      days: p.days.filter(day => availableSet.has(day.date) && !orderedDaysSet.has(day.date) && !closureDaysMap.has(day.date)),
+    });
+    const restored = keep(d.plan);
+    if (restored.days.length === 0) return;
+    setPlan(restored);
+    setOriginalPlan(d.originalPlan ? keep(d.originalPlan) : restored);
+    setStep("review");
+    setRestoredDraft(true);
+    track("order_draft_restored", { day_count: restored.days.length, age_min: d.savedAt ? Math.round((Date.now() - d.savedAt) / 60000) : null }, "order");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Save the unfinished order as it changes (the plan only once one exists).
+  useEffect(() => {
+    if (!draftChecked.current) return;
+    if (step === "confirming" || step === "confirmed") return;
+    const withPlan = step === "review" || step === "checkout" || step === "generating";
+    writeDraft(userId, {
+      rangeStart, rangeEnd, removed: Array.from(removed), excludedMeals: Array.from(excludedMeals), mealEatingOut, kcalAdjustment,
+      plan: withPlan ? plan : null,
+      originalPlan: withPlan ? originalPlan : null,
+    });
+  }, [userId, step, plan, originalPlan, rangeStart, rangeEnd, removed, excludedMeals, mealEatingOut, kcalAdjustment]);
+
+  function startOver() {
+    clearDraft();
+    setRestoredDraft(false);
+    setPlan(null); setOriginalPlan(null); setPlanHistory([]); setCheckoutData(null); setPaymentMethod(null);
+    setRangeStart(null); setRangeEnd(null); setRemoved(new Set());
+    setStep("days");
+  }
 
   function pushHistory() {
     if (plan) setPlanHistory(h => [...h, plan]);
@@ -2896,6 +2922,12 @@ export default function OrderFlow({
           onBack={() => setStep("days")}
         />
         <div style={{ flex: 1, padding: "18px 20px 110px" }}>
+          {restoredDraft && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: C.white, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontSize: 13, color: C.muted }}>
+              <span>We kept your unfinished order.</span>
+              <button onClick={startOver} style={{ background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 600, color: C.tealDark, cursor: "pointer", textDecoration: "underline" }}>Start over</button>
+            </div>
+          )}
           {/* Daily goal — sticky, shown once at the top */}
           <DailyGoalCard target={plan.daily_macro_target} />
 
@@ -3430,7 +3462,7 @@ export default function OrderFlow({
             {confirming ? "Confirming…" : <><IconCheck size={16} /> Confirm order</>}
           </button>
           <button
-            onClick={() => { setStep("days"); setPlan(null); setOriginalPlan(null); setPlanHistory([]); setCheckoutData(null); setPaymentMethod(null); }}
+            onClick={startOver}
             style={{ display: "block", width: "100%", background: "none", border: "none", fontSize: 12, color: C.light, cursor: "pointer", textDecoration: "underline", textAlign: "center" }}
           >
             Start over
