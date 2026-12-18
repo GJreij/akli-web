@@ -11,14 +11,16 @@ import "./globals.css";
 // A signed-in launch is redirected twice (/ -> /home -> /log-food) with full page loads, and
 // each one would cut the animation off, so a "pending" marker carries the animation across
 // those hops until it has played through once (LaunchSplash clears the marker when done).
+// It also notes when the launch started (akli-launch-t0) and how many page loads it took
+// (akli-launch-hops), so LaunchSplash can log the app's real opening time.
 // Never on the website, and never on admin/legal pages. The app is recognised by the bridge
 // the native shell injects into its web view before the page runs.
 const SPLASH_GATE = String.raw`
 var d=document.documentElement,K="akli-splash-pending",skip=false;
 try{var w=window,c=w.Capacitor;if(!((c&&c.isNativePlatform&&c.isNativePlatform())||(w.webkit&&w.webkit.messageHandlers&&w.webkit.messageHandlers.bridge)||w.androidBridge))skip=true}catch(e){}
 try{if(/^\/(admin|driver|privacy|terms|support|delete-account|reset-password)/.test(location.pathname))skip=true}catch(e){}
-if(!skip){try{var p=+localStorage.getItem(K)||0,resume=p>0&&Date.now()-p<12000;if(document.referrer&&!resume)skip=true;else localStorage.setItem(K,String(Date.now()))}catch(e){if(document.referrer)skip=true}}
-if(skip)d.classList.add("splash-skip");
+if(!skip){try{var p=+localStorage.getItem(K)||0,resume=p>0&&Date.now()-p<12000;if(document.referrer&&!resume)skip=true;else{localStorage.setItem(K,String(Date.now()));if(!resume){localStorage.setItem("akli-launch-t0",String(Math.round(performance.timeOrigin)));localStorage.setItem("akli-launch-hops","1")}else localStorage.setItem("akli-launch-hops",String((+localStorage.getItem("akli-launch-hops")||0)+1))}}catch(e){if(document.referrer)skip=true}}
+if(skip)d.classList.add("splash-skip");else try{["a","k","l","istem","idot"].forEach(function(n){new Image().src="/splash/"+n+".png"})}catch(e){}
 `;
 
 export const metadata: Metadata = {

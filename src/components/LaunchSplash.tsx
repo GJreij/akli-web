@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { track } from "@/lib/analytics";
 
 // Opening animation: "akli" is written letter by letter, then the letters close
 // up into the "ak" logo while the dot of the i floats to the top.
@@ -15,6 +16,34 @@ const GREEN = "#063330";
 // Set by the gate script in layout.tsx while a launch's animation has not finished yet.
 const PENDING_KEY = "akli-splash-pending";
 const clearPending = () => { try { localStorage.removeItem(PENDING_KEY); } catch { /* ignore */ } };
+
+// Opening time of the app, logged once per launch to analytics_event as
+// "app_launch_timing" (all in ms from the moment the app asked for its first page):
+// to_animation = the green screen until the animation starts, to_ready = until the
+// app can be used, hops = page loads the launch took (redirects), plus the phone's
+// system, web viewer version and connection type, to compare phone models.
+function logLaunchTiming(animStartedAt: number | null) {
+  try {
+    const t0 = Number(localStorage.getItem("akli-launch-t0")) || 0;
+    if (!t0) return;
+    localStorage.removeItem("akli-launch-t0");
+    const now = Date.now();
+    const ua = navigator.userAgent;
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
+    track("app_launch_timing", {
+      platform: Capacitor.getPlatform(),
+      to_animation: animStartedAt ? animStartedAt - t0 : null,
+      to_ready: now - t0,
+      hops: Number(localStorage.getItem("akli-launch-hops")) || 1,
+      last_page_first_byte: nav ? Math.round(nav.responseStart) : null,
+      last_page_loaded: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+      os_version: ua.match(/Android (\d+(\.\d+)?)/)?.[1] ?? ua.match(/OS (\d+_\d+)/)?.[1]?.replace("_", ".") ?? null,
+      webview: Number(ua.match(/Chrome\/(\d+)/)?.[1]) || null,
+      connection: conn?.effectiveType ?? null,
+    }, "performance");
+  } catch { /* never let analytics break the launch */ }
+}
 
 // Geometry of the sprites (px on their 380 x 285 canvas): see public/splash/meta.json.
 const G = {
@@ -31,8 +60,9 @@ const G = {
   } as Record<string, [number, number]>,
 };
 
-// Debug only: NEXT_PUBLIC_SPLASH_SLOW=3 plays it three times slower.
-const SLOW = Number(process.env.NEXT_PUBLIC_SPLASH_SLOW) || 1;
+// 0.65 = about 2 seconds in all (it was 3 at full length, which added to the
+// opening time). Debug only: NEXT_PUBLIC_SPLASH_SLOW=3 plays it slower.
+const SLOW = Number(process.env.NEXT_PUBLIC_SPLASH_SLOW) || 0.65;
 const t = (n: number) => n * SLOW;
 
 const EASE_OUT = "cubic-bezier(0.22, 0.7, 0.2, 1)";
@@ -78,16 +108,20 @@ export default function LaunchSplash() {
       const a = root.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: "ease-out", fill: "forwards" });
       if (a) await a.finished.catch(() => {});
       clearPending();
+      logLaunchTiming(animStartedAt);
       setDone(true);
     }
     skip.current = fadeOutAndFinish;
+    let animStartedAt: number | null = null;
 
     async function run() {
       // Wait for the artwork (but never for long: a slow network shouldn't block the app).
       const imgs = PARTS.map((p) => el.current[p]).filter(Boolean) as HTMLImageElement[];
-      await Promise.race([Promise.all(imgs.map((i) => i.decode().catch(() => {}))), wait(3000)]);
+      // The gate script in layout.tsx already started downloading them, before the page's code.
+      await Promise.race([Promise.all(imgs.map((i) => i.decode().catch(() => {}))), wait(1500)]);
       if (cancelled || !stage.current) return;
 
+      animStartedAt = Date.now();
       const f = stage.current.getBoundingClientRect().width / G.w; // canvas px -> screen px
       const px = (n: number) => `${n * f}px`;
       const e = el.current as Record<Part, HTMLImageElement>;
