@@ -56,6 +56,7 @@ const PERSONAL_TABLES = [
   "label_comment",
   "device_token",
   "push_notification_log",
+  "notification_preference",
 ] as const;
 
 const ALLERGEN_COLUMNS = [
