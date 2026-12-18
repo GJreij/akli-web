@@ -2512,11 +2512,18 @@ export default function OrderFlow({
     // Meta pixel Purchase: order total (final_price, after promo, before
     // wallet credit) in USD, one item per delivery day. trackPurchaseOnce
     // guards against the success path running twice for the same order.
+    // When credit/promo brings final_price to $0, Meta flags the event as
+    // missing a value, so fall back to the order's price before discounts.
     const firePixelPurchase = (orderId: number | null | undefined) => {
       if (typeof totalPrice !== "number") return;
+      const beforeDiscount = checkoutData?.price_breakdown?.total_price_before_discount;
+      const pixelValue = totalPrice > 0 ? totalPrice
+        : typeof beforeDiscount === "number" && beforeDiscount > 0 ? beforeDiscount
+        : null;
+      if (pixelValue === null) return;
       const orderKey = orderId != null ? `order_${orderId}` : `dates_${userId}_${sortedDates.join(",")}`;
       metaPixel.trackPurchaseOnce(orderKey,
-        { value: totalPrice, currency: "USD", num_items: plan.days.length },
+        { value: Math.round(pixelValue * 100) / 100, currency: "USD", num_items: plan.days.length },
         orderId != null ? `purchase_${orderId}` : metaPixel.newEventId("purchase"));
     };
     try {
