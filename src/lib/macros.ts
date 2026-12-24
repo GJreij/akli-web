@@ -99,9 +99,9 @@ const MEALS_PER_DAY = 3;
 // doesn't show a wildly different number than checkout will. Still just a
 // guess: if macro_price changes in Supabase, this constant won't follow it,
 // so formatPrice marks it with "~" rather than presenting it as exact.
-const FALLBACK_PROTEIN_PRICE_PER_G = 0.071;
-const FALLBACK_CARBS_PRICE_PER_G = 0.035;
-const FALLBACK_FAT_PRICE_PER_G = 0.048;
+const FALLBACK_PROTEIN_PRICE_PER_G = 0.080;
+const FALLBACK_CARBS_PRICE_PER_G = 0.036;
+const FALLBACK_FAT_PRICE_PER_G = 0.055;
 const FALLBACK_RECIPE_PACKAGING_PER_MEAL = 1;
 
 export function isEstimatedPrice(dayPrice: number | null) {

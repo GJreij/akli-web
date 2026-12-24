@@ -628,7 +628,7 @@ function PromoCodeTable({ codes, onChanged }: { codes: PromoCodeRow[]; onChanged
                   {c.user_id ? <span style={{ color: C.light, fontWeight: 400 }}> (private{c.used_by_name ? ` · ${c.used_by_name}` : ""})</span> : ""}
                 </td>
                 <td style={{ padding: "10px 14px" }}>
-                  {c.discount_type === "percentage" ? `${c.discount_value}%` : `$${c.discount_value}`}
+                  {c.discount_type === "price_lock" ? "Old prices" : c.discount_type === "percentage" ? `${c.discount_value}%` : `$${c.discount_value}`}
                   {c.max_discount_amount ? ` (cap $${c.max_discount_amount})` : ""}
                   {c.waives_delivery ? <span style={{ display: "block", fontSize: 10.5, color: C.tealDark }}>+ free delivery</span> : null}
                 </td>

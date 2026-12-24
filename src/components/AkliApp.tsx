@@ -727,7 +727,7 @@ export default function AkliApp({
                 <IconTruck size={19} color={C.tealDark} style={{ flexShrink: 0, marginTop: 1 }} />
                 <div>
                   <p style={{ fontSize: 13.5, fontWeight: 700, color: C.tealDark, margin: "0 0 4px" }}>
-                    Free delivery over $25
+                    Delivered to your door
                   </p>
                   <p style={{ fontSize: 12.5, color: C.muted, margin: 0, lineHeight: 1.6 }}>
                     Order 48h ahead — delivered the evening before.

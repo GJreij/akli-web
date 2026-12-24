@@ -254,8 +254,8 @@ export interface CheckoutSummaryResponse {
     final_price_before_delivery: number;
     delivery: {
       fee_per_day: number;
-      // null when the address has an admin-set override: that fee applies
-      // every day, with no free-delivery threshold.
+      // null = every delivery day pays the fee. Only set when a price-lock
+      // code keeps the old free-delivery rule for this client.
       minimum_per_day_for_free_delivery: number | null;
       delivery_days: number;
       delivery_fee: number;
