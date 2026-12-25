@@ -67,9 +67,9 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
   onSaved: (info: { complete: boolean; dates: string[] }) => void;
   // Kitchen Day: the kitchen_batch these portions are taken from.
   batchId?: number;
-  // Kitchen: servings in the pot being weighed, when it holds more than
-  // today's portions (the rest is put aside).
-  potServings?: number;
+  // Kitchen: servings in each pot being weighed, by subrecipe id. A pot can
+  // hold more than today's portions (the rest is put aside).
+  potServings?: Record<number, number>;
   // Saved pot/tray weights, taken off the weighed total.
   pots?: PotWeight[];
   onAddPot?: (name: string, weightG: number) => Promise<PotWeight>;
@@ -281,8 +281,9 @@ export default function PortioningPanel({ targets: baseTargets, onClose, onSaved
   // anyone left out, who was cooked apart) when it holds more than these portions.
   function potServingsFor(subrecipeId: number): string {
     if (potServ[subrecipeId] != null) return potServ[subrecipeId];
-    if (potServings == null || targets.length !== 1) return "";
-    const ps = r2(potServings - leftOutDemand(subrecipeId));
+    const planned = potServings?.[subrecipeId];
+    if (planned == null) return "";
+    const ps = r2(planned - leftOutDemand(subrecipeId));
     // Shown whenever it differs from these boxes: bigger → some is put
     // aside; smaller → a warning that the boxes need more than the pot has.
     return ps > 0 && Math.abs(ps - totalDemand(subrecipeId)) > 0.01 ? String(ps) : "";

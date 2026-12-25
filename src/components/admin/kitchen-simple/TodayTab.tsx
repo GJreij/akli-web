@@ -80,8 +80,12 @@ function TaskRow({ t, cookDate, pinned, onPin }: { t: Task; cookDate: string; pi
 // Servings in today's pot: what I had + what I cook(ed).
 const potTotal = (i: PlanItem) => r2(i.have + (i.cook > 0 ? cookedAmount(i) : 0));
 
+// Servings in the pot that gets weighed: today's cooking, or what I had when
+// nothing is cooked today.
+const weighedPot = (i: PlanItem) => (i.cook > 0 ? cookedAmount(i) : i.have);
+
 // What's open in the working window for one dish.
-function ItemDetail({ t, cookDate, equipment, allRows }: { t: Extract<Task, { kind: "item" }>; cookDate: string; equipment: Equipment[]; allRows: PlanRow[] }) {
+function ItemDetail({ t, cookDate, equipment, allRows, allItems }: { t: Extract<Task, { kind: "item" }>; cookDate: string; equipment: Equipment[]; allRows: PlanRow[]; allItems: PlanItem[] }) {
   const { run, err } = useRun();
   const { row, item } = t;
   const sid = item.subrecipe_id;
@@ -91,7 +95,8 @@ function ItemDetail({ t, cookDate, equipment, allRows }: { t: Extract<Task, { ki
   const cooked = cookedAmount(item);
   const total = r2(item.have + (item.cook > 0 ? cooked : 0));
   const aside = r2(total - item.need);
-  const potServings = item.cook > 0 ? cooked : item.have;
+  // Every dish's pot, so parts portioned together each use their own.
+  const potServings = Object.fromEntries(allItems.map(i => [i.subrecipe_id, weighedPot(i)]));
   const ingredients = [...row.ingredients_per_serving].sort((a, b) => a.name.localeCompare(b.name));
   // Other parts of the same recipe (they share its meal ids), e.g. a
   // sandwich's bread and filling: they can be portioned in one go.
@@ -274,9 +279,9 @@ function StepDetail({ t }: { t: Extract<Task, { kind: "step" }> }) {
 }
 
 // Fixed at the bottom of the screen: the dishes I'm on right now.
-function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, cookDate, equipment, rows }: {
+function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, cookDate, equipment, rows, items }: {
   tasks: Map<string, Task>; pins: string[]; active: string | null; setActive: (k: string) => void; unpin: (k: string) => void;
-  open: boolean; setOpen: (v: boolean) => void; cookDate: string; equipment: Equipment[]; rows: PlanRow[];
+  open: boolean; setOpen: (v: boolean) => void; cookDate: string; equipment: Equipment[]; rows: PlanRow[]; items: PlanItem[];
 }) {
   const shown = pins.map(k => tasks.get(k)).filter((t): t is Task => !!t);
   const current = (active && tasks.get(active)) || shown[0];
@@ -318,7 +323,7 @@ function WorkingWindow({ tasks, pins, active, setActive, unpin, open, setOpen, c
               <span style={{ fontFamily: "'Playfair Display', serif", fontSize: 21, color: C.primary }}>{current.name}</span>
             </div>
             {current.kind === "item"
-              ? <ItemDetail key={current.key} t={current} cookDate={cookDate} equipment={equipment} allRows={rows} />
+              ? <ItemDetail key={current.key} t={current} cookDate={cookDate} equipment={equipment} allRows={rows} allItems={items} />
               : <StepDetail key={current.key} t={current} />}
           </div>
         )}
@@ -502,7 +507,7 @@ export default function TodayTab({ cookDate, rows, items, steps, equipment, onPl
       )}
 
       <WorkingWindow tasks={byKey} pins={pins} active={active} setActive={setActive} unpin={unpin}
-        open={open} setOpen={setOpen} cookDate={cookDate} equipment={equipment} rows={rows} />
+        open={open} setOpen={setOpen} cookDate={cookDate} equipment={equipment} rows={rows} items={items} />
     </div>
   );
 }
