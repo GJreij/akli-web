@@ -76,10 +76,18 @@ function DayCombination({ recipes, dayLabel }: { recipes: PackagingRecipe[]; day
   );
 }
 
+const NO_TICKS: Set<number> = new Set();
 const RED = "#c0392b";
 const RED_BG = "#fdecea";
 const AMBER = "#b45309";
 const AMBER_BG = "#fff8e6";
+
+// Search text without case or accents.
+const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+// Does this meal's recipe, or anything in its box, match the search?
+const mealMatches = (r: PackagingRecipe, q: string) =>
+  norm(r.recipe_name ?? "").includes(q) || r.subrecipes.some(s => norm(s.subrecipe_name ?? "").includes(q));
 
 function fmtServing(n: number | null) {
   if (n == null) return "×?";
@@ -101,30 +109,26 @@ function Badge({ bg, color, children }: { bg: string; color: string; children: R
 // and "Mark packaged" stays locked until every line is ticked, so a forgotten
 // side blocks the packer instead of slipping through. Salad changes versus
 // the standard dish are shouted, since packers work from memory of the usual
-// recipe. Ticks are local to this page view; only "packaged" is saved.
-function MealChecklist({ recipe, busy, onToggle }: {
+// recipe. Ticks are local to this page view (held by the board, so a search
+// that hides the card keeps them); only "packaged" is saved.
+function MealChecklist({ recipe, busy, found, ticked, onTick, onToggle }: {
   recipe: PackagingRecipe;
   busy: boolean;
+  // The search matched this meal: outline it inside its bag.
+  found: boolean;
+  ticked: Set<number>;
+  onTick: (i: number) => void;
   onToggle: (mpdrId: number, currentlyPackaged: boolean) => void;
 }) {
   const packaged = recipe.packaging_status === "completed";
-  const [ticked, setTicked] = useState<Set<number>>(new Set());
   const salad = recipe.salad;
   const total = recipe.subrecipes.length;
   const doneCount = packaged ? total : ticked.size;
   const allTicked = doneCount >= total;
 
-  function tick(i: number) {
-    if (packaged) return;
-    setTicked(prev => {
-      const next = new Set(prev);
-      next.has(i) ? next.delete(i) : next.add(i);
-      return next;
-    });
-  }
-
   return (
     <div style={{
+      boxShadow: found ? `0 0 0 3px ${C.tealDark}` : undefined,
       border: `1.5px solid ${packaged ? C.tealDark : C.border}`, borderRadius: 10, padding: "10px 12px",
       background: packaged ? "#f1f7f7" : C.white,
     }}>
@@ -164,12 +168,12 @@ function MealChecklist({ recipe, busy, onToggle }: {
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {recipe.subrecipes.map((s, i) => {
           const isTicked = packaged || ticked.has(i);
-          const highlight = s.is_side_salad && salad && salad.status !== "standard";
+          const highlight = s.is_side_salad && ((salad && salad.status !== "standard") || s.salad_note);
           return (
             <button
               key={`${s.subrecipe_id}-${i}`}
               type="button"
-              onClick={() => tick(i)}
+              onClick={() => { if (!packaged) onTick(i); }}
               style={{
                 display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left",
                 background: highlight ? AMBER_BG : isTicked ? "#e3efef" : C.offWhite,
@@ -185,12 +189,22 @@ function MealChecklist({ recipe, busy, onToggle }: {
               }}>
                 {isTicked ? "✓" : ""}
               </span>
-              <span style={{
-                flex: 1, fontSize: 15, fontWeight: 600, color: C.primary,
-                textDecoration: isTicked ? "line-through" : "none", opacity: isTicked ? 0.6 : 1,
-              }}>
-                {s.subrecipe_name ?? "?"}
-                {s.is_side_salad && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 800, color: AMBER }}>SALAD</span>}
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{
+                  fontSize: 15, fontWeight: 600, color: C.primary,
+                  textDecoration: isTicked ? "line-through" : "none", opacity: isTicked ? 0.6 : 1,
+                }}>
+                  {s.subrecipe_name ?? "?"}
+                  {s.is_side_salad && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 800, color: AMBER }}>SALAD</span>}
+                </span>
+                {s.salad_note && (
+                  <span style={{ display: "block", marginTop: 3, fontSize: 14, fontWeight: 800, color: AMBER, overflowWrap: "anywhere" }}>
+                    💬 {s.salad_note.comment}
+                    {s.salad_note.instruction && (
+                      <span style={{ display: "block", fontSize: 13, fontWeight: 600 }}>Kitchen: {s.salad_note.instruction}</span>
+                    )}
+                  </span>
+                )}
               </span>
               <span style={{ fontSize: 15, fontWeight: 800, color: C.primary }}>{fmtServing(s.serving_size)}</span>
             </button>
@@ -232,6 +246,15 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
   const [openDone, setOpenDone] = useState<Set<string>>(new Set());
   const [view, setView] = useState<"all" | "todo" | "done">("todo");
   const [query, setQuery] = useState("");
+  // Ticked lines per meal (meal_plan_day_recipe id → component positions).
+  const [ticks, setTicks] = useState<Record<number, Set<number>>>({});
+  function tick(mpdrId: number, i: number) {
+    setTicks(prev => {
+      const next = new Set(prev[mpdrId]);
+      if (next.has(i)) next.delete(i); else next.add(i);
+      return { ...prev, [mpdrId]: next };
+    });
+  }
   const [bagBusy, setBagBusy] = useState<string | null>(null);
   // Cutlery checkpoint ticks live on this phone (they're a packing aid, not data).
   const [cutleryGiven, setCutleryGiven] = useState<Set<string>>(new Set());
@@ -292,6 +315,11 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
   const bagDone = (c: PackagingClient) => c.recipes.length > 0 && c.recipes.every(r => r.packaging_status === "completed");
   const allClients = days.flatMap(d => d.slots.flatMap(sl => sl.clients.map(c => ({ day: d.delivery_date, slot: sl, c }))));
   const bagsDone = allClients.filter(x => bagDone(x.c)).length;
+  const q = norm(query);
+  const matches = (c: PackagingClient) => !q || norm(nameOf(c)).includes(q) || c.recipes.some(r => mealMatches(r, q));
+  const inView = (c: PackagingClient) => view === "all" || (view === "done") === bagDone(c);
+  const found = q ? allClients.filter(x => matches(x.c)) : [];
+  const foundHidden = found.filter(x => !inView(x.c)).length;
   const cutleryList = allClients.filter(x => x.c.needs_cutlery).sort((a, b) => a.day.localeCompare(b.day) || nameOf(a.c).localeCompare(nameOf(b.c)));
   const cutKey = (day: string, c: PackagingClient) => `${day}|${nameOf(c)}`;
   const cutleryDone = cutleryList.filter(x => cutleryGiven.has(cutKey(x.day, x.c))).length;
@@ -309,8 +337,19 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
         <button style={pill(view === "todo")} onClick={() => setView("todo")}>To pack</button>
         <button style={pill(view === "done")} onClick={() => setView("done")}>Done</button>
         <button style={pill(view === "all")} onClick={() => setView("all")}>All</button>
-        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name"
-          style={{ padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, width: 150 }} />
+        <input value={query} onChange={e => setQuery(e.target.value)} type="search" placeholder="Search client, recipe or subrecipe" aria-label="Search client, recipe or subrecipe"
+          style={{ padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, fontSize: 13, flex: "1 1 230px", minWidth: 0 }} />
+        {q && (
+          <span style={{ flexBasis: "100%", fontSize: 12.5, fontWeight: 600, color: C.muted }}>
+            {found.length === 0 ? "No bag matches this search." : `${found.length} bag${found.length === 1 ? "" : "s"} found`}
+            {foundHidden > 0 && (
+              <>
+                {` · ${foundHidden} not shown here (${view === "todo" ? "already done" : "still to pack"}) · `}
+                <button onClick={() => setView("all")} style={{ background: "none", border: "none", padding: 0, color: C.tealDark, fontSize: 12.5, textDecoration: "underline", cursor: "pointer" }}>Show all</button>
+              </>
+            )}
+          </span>
+        )}
       </div>
 
       {/* Cutlery checkpoint: everyone who asked for cutlery, in one list. */}
@@ -344,14 +383,14 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
         )}
       </div>
 
-      {days.map(day => (
+      {days.filter(day => !q || day.slots.some(sl => sl.clients.some(c => matches(c) && inView(c)))).map(day => (
         <div key={day.delivery_date} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 14, padding: "14px 16px" }}>
           <p style={{ margin: "0 0 10px", fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 500, color: C.primary }}>
             {new Date(day.delivery_date).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long" })}
           </p>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {day.slots.map(slot => (
+            {day.slots.filter(sl => !q || sl.clients.some(c => matches(c) && inView(c))).map(slot => (
               <div key={`${day.delivery_date}-${slot.slot_id}`} style={{ background: C.offWhite, borderRadius: 10, padding: "10px 12px" }}>
                 <p style={{ margin: "0 0 8px", fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.03em" }}>
                   {fmtSlot(slot)}
@@ -364,11 +403,12 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {[...slot.clients]
-                    .filter(c => !query.trim() || nameOf(c).toLowerCase().includes(query.trim().toLowerCase()))
-                    .filter(c => view === "all" || (view === "done") === bagDone(c))
+                    .filter(c => matches(c) && inView(c))
                     .sort((a, b) => `${a.name ?? ""} ${a.last_name ?? ""}`.trim().localeCompare(`${b.name ?? ""} ${b.last_name ?? ""}`.trim()))
-                    .map((client, ci) => {
-                    const clientKey = `${day.delivery_date}-${slot.slot_id}-${ci}`;
+                    .map(client => {
+                    // Not the position in the list: that changes while searching.
+                    const clientKey = `${day.delivery_date}-${slot.slot_id}-${client.recipes[0]?.meal_plan_day_recipe_id ?? nameOf(client)}`;
+                    const hasSaladNote = client.recipes.some(r => r.subrecipes.some(s => s.salad_note));
                     const isExpanded = expandedClients.has(clientKey);
                     const eatDays = groupByEatDay(client);
                     const multiDay = eatDays.length > 1;
@@ -377,7 +417,7 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
                     const packedCount = client.recipes.filter(r => r.packaging_status === "completed").length;
                     if (isBagDone && !showBody) {
                       return (
-                        <div key={ci} style={{ display: "flex", alignItems: "center", gap: 8, background: "#e7f4ea", border: "1.5px solid #9bc9a8", borderRadius: 8, padding: "8px 10px" }}>
+                        <div key={clientKey} style={{ display: "flex", alignItems: "center", gap: 8, background: "#e7f4ea", border: "1.5px solid #9bc9a8", borderRadius: 8, padding: "8px 10px" }}>
                           <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: "#1f5f33" }}>
                             ✓ {nameOf(client)} · {client.recipes.length} meals{client.needs_cutlery ? " · 🍴" : ""}
                           </span>
@@ -387,11 +427,12 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
                       );
                     }
                     return (
-                    <div key={ci} style={{ background: C.white, borderRadius: 8, padding: "8px 10px", border: `1px solid ${C.border}` }}>
+                    <div key={clientKey} style={{ background: C.white, borderRadius: 8, padding: "8px 10px", border: `1px solid ${C.border}` }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                         <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.primary, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                           {`${client.name ?? ""} ${client.last_name ?? ""}`.trim() || "Unknown client"}
                           {multiDay && <Badge bg={AMBER_BG} color={AMBER}>📦 {eatDays.length} days in one bag</Badge>}
+                          {hasSaladNote && <Badge bg={AMBER_BG} color={AMBER}>💬 Salad note</Badge>}
                           {/* Always say it either way, so a missing label is never
                               mistaken for "no cutlery" (or the reverse). */}
                           {client.needs_cutlery ? (
@@ -451,6 +492,9 @@ export default function PackagingBoard({ days }: { days: PackagingDay[] }) {
                               <MealChecklist
                                 key={recipe.meal_plan_day_recipe_id}
                                 recipe={recipe}
+                                found={!!q && mealMatches(recipe, q)}
+                                ticked={ticks[recipe.meal_plan_day_recipe_id] ?? NO_TICKS}
+                                onTick={i => tick(recipe.meal_plan_day_recipe_id, i)}
                                 busy={pending && marking === recipe.meal_plan_day_recipe_id}
                                 onToggle={toggle}
                               />

@@ -886,6 +886,9 @@ export interface PackagingSubrecipe {
   subrecipe_name: string | null;
   serving_size: number | null;
   is_side_salad: boolean;
+  // The client's note on this salad + the kitchen's instruction for it
+  // (missing from an older backend).
+  salad_note?: { comment: string; instruction: string | null } | null;
 }
 
 // How this meal's side salad differs from the recipe's standard one.
